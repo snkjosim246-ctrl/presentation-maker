@@ -531,6 +531,7 @@ function hexOk(s){return /^#?[0-9a-f]{6}$/i.test(String(s).trim())||/^#?[0-9a-f]
 function hexToHsl(hex){const n=parseInt(normHex(hex).slice(1),16);let r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b);let h=0,s=0,l=(mx+mn)/2;if(mx!==mn){const d=mx-mn;s=l>0.5?d/(2-mx-mn):d/(mx+mn);switch(mx){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;default:h=(r-g)/d+4}h*=60}return{h,s,l}}
 function hslToHex(h,s,l){h=((h%360)+360)%360;s=clamp(s,0,1);l=clamp(l,0,1);const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;let r=0,g=0,b=0;if(h<60){r=c;g=x}else if(h<120){r=x;g=c}else if(h<180){g=c;b=x}else if(h<240){g=x;b=c}else if(h<300){r=x;b=c}else{r=c;b=x}const to=v=>Math.round((v+m)*255).toString(16).padStart(2,"0");return "#"+to(r)+to(g)+to(b)}
 function shade(hex,dl,ds){const c=hexToHsl(hex);return hslToHex(c.h,c.s+(ds||0),c.l+dl)}
+function blendHex(hex,target,f){const a=parseInt(normHex(hex).slice(1),16),b=parseInt(normHex(target).slice(1),16);const mix=(x,y)=>Math.round(x+(y-x)*f);const to=v=>v.toString(16).padStart(2,"0");return "#"+to(mix(a>>16&255,b>>16&255))+to(mix(a>>8&255,b>>8&255))+to(mix(a&255,b&255))}
 function luminance(hex){const n=parseInt(normHex(hex).slice(1),16);return (0.2126*(n>>16&255)+0.7152*(n>>8&255)+0.0722*(n&255))/255}
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
@@ -808,6 +809,30 @@ const POINTS3={
   portfolio:[["My story","How I got here, and why I do this work."],["Skills","The tools and techniques I reach for daily."],["Pricing guide","Honest ranges, no surprises."],["FAQs","The questions every client asks first."]],
   report:[["Team updates","Who joined, who grew, what changed."],["Customer voice","What users told us this quarter, verbatim."],["Operations","The systems work nobody sees."],["Decisions needed","The choices this report asks of you."]]
 };
+/* Title-slide fit: the fixed layouts assume a short title. A long title
+   wraps down into the subtitle, and a single long word spills out of its
+   panel. Shrink the title stepwise — re-wrapping at each size — until
+   the longest word fits its box and the wrapped block clears the
+   subtitle; if it still cannot clear, move the subtitle down. */
+function fitTitleSlide(objs){
+  const title=objs.find(o=>o.name==="Title"&&o.kind==="text");
+  if(!title)return;
+  const sub=objs.find(o=>o.name==="Subtitle"&&o.kind==="text");
+  const plain=String(title.text).replace(/\n/g," ");
+  const longest=plain.split(/\s+/).reduce((a,w)=>w.length>a.length?w:a,"");
+  let guard=0;
+  while(title.size>34&&guard++<30){
+    const wrapped=wrapText(plain,title.w,title.size,!!title.bold,title.ls||0);
+    title.text=wrapped; title.h=Math.round(wrapped.split("\n").length*title.size*1.28);
+    const tooWide=estTextW(longest,title.size,!!title.bold,title.ls||0)>title.w;
+    const tooTall=sub?(title.y+title.h>sub.y-16):false;
+    if(!tooWide&&!tooTall)break;
+    title.size=Math.round(title.size*0.92);
+  }
+  const wrappedF=wrapText(plain,title.w,title.size,!!title.bold,title.ls||0);
+  title.text=wrappedF; title.h=Math.round(wrappedF.split("\n").length*title.size*1.28);
+  if(sub&&title.y+title.h>sub.y-16)sub.y=title.y+title.h+16;
+}
 function composeSlide(type,idx,over){
   over=over||{};
   const {W,H}=dims();
@@ -883,6 +908,7 @@ function composeSlide(type,idx,over){
       objs.push(T("Subtitle",sub,X(120),540,X(1300),F(40),{colorRole:"muted",font:BF}));
       objs.push(T("Footer","Presented by "+topic+" · 2026",X(120),980,X(1200),F(24),{colorRole:"muted",font:BF,locked:true}));
     }
+    fitTitleSlide(objs);
     return {type,label:"Title — "+titleText,objects:objs};
   }
 
@@ -1106,10 +1132,60 @@ function parsePromptText(raw){
 
   let text=" "+orig.toLowerCase().replace(/\s+/g," ")+" ";
   const mark=label=>{if(!out.chips.includes(label))out.chips.push(label)};
-  /* ---- topic: "for a coffee startup" ---- */
+  /* ---- negation pass FIRST (batch-4 structural rule): walk the words
+     after each cue (no / not / without / never / avoid / exclude /
+     don't) and collect the whole governed span — continuing across
+     "and"/"or" when the next word names another colour, section or
+     shade, so compound negations ("no white or black") exclude
+     everything named. The span is then blanked so nothing inside it
+     can be positively applied; exclusions are enforced again at build
+     time (purpose defaults + count fill). ---- */
+  out.excludedSections=[]; out.excludedColors=[];
+  {
+    const cues=new Set(["no","not","without","never","avoid","exclude","excluding","dont","don't"]);
+    const words=[];
+    const wre=/[a-z0-9#']+/g; let wm;
+    while((wm=wre.exec(text))!==null)words.push({w:wm[0],i:wm.index});
+    const isColorTok=(a,b)=>{ if(b&&NAMED_COLORS[a+" "+b])return a+" "+b; if(NAMED_COLORS[a])return a; return null };
+    const isSectionTok=(a,b)=>{ if(b&&SECTION_WORDS.some(([w])=>w===a+" "+b))return a+" "+b; if(SECTION_WORDS.some(([w])=>w===a))return a; return null };
+    let wi=0;
+    while(wi<words.length){
+      if(!cues.has(words[wi].w)){wi++;continue}
+      const span=[]; let j=wi+1;
+      while(j<words.length){
+        const w=words[j].w;
+        if(cues.has(w))break;
+        if(w==="and"||w==="or"){
+          const n1=words[j+1]&&words[j+1].w, n2=words[j+2]&&words[j+2].w;
+          if(n1&&(isColorTok(n1,n2)||isSectionTok(n1,n2)||n1==="dark"||n1==="light"||n1==="colours"||n1==="colors"||n1==="text")){ span.push(words[j]); j++; continue }
+          break;
+        }
+        if(["with","make","use","using","please","for","in","on","keep","add"].includes(w))break;
+        span.push(words[j]); j++;
+        const after=text.slice(words[j-1].i+words[j-1].w.length, j<words.length?words[j].i:text.length);
+        if(/[,;.]/.test(after))break;
+      }
+      if(span.length){
+        const spanText=" "+span.map(s=>s.w).join(" ")+" ";
+        for(const [w,t] of SECTION_WORDS){ if(spanText.includes(" "+w+" ")||spanText.includes(" "+w+"s ")){ if(!out.excludedSections.includes(t))out.excludedSections.push(t) } }
+        for(const w of COLOR_WORDS){ if(spanText.includes(" "+w+" ")){ const hx=NAMED_COLORS[w]; if(!out.excludedColors.includes(hx))out.excludedColors.push(hx) } }
+        spanText.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g,(m,h)=>{ const hx=normHex(h); if(!out.excludedColors.includes(hx))out.excludedColors.push(hx); return m });
+        if(/\bdark\b/.test(spanText))out.noDark=true;
+        if(/\blight\b/.test(spanText))out.noLight=true;
+        const from=words[wi].i, to=span[span.length-1].i+span[span.length-1].w.length;
+        text=text.slice(0,from)+" ".repeat(Math.max(0,to-from))+text.slice(to);
+      }
+      wi=Math.max(j,wi+1);
+    }
+    if(out.excludedSections.length)mark("excluded sections: "+out.excludedSections.join(", "));
+    if(out.excludedColors.length)mark("excluded colours: "+out.excludedColors.join(", "));
+    if(out.noDark)mark("no dark theme");
+  }
+  /* ---- topic: "for a coffee startup" (span consumed so its words are
+     not later mistaken for sections or unknown words) ---- */
   const tm=text.match(/\bfor\s+(?:a\s+|an\s+|the\s+)?([a-z][a-z0-9&' -]{1,34}?)(?=,|\.|$|\bwith\b|\bin\b|\busing\b|\bcolou?rs?\b|\bstyle\b|\bslides?\b)/);
-  if(tm){out.topic=titleCase(tm[1].trim());mark("topic: "+out.topic)}
-  if(!out.topic){const ab=text.match(/\babout\s+([a-z][a-z0-9&' -]{1,30}?)(?=,|\.|$|\bslides?\b)/);if(ab){out.topic=titleCase(ab[1].trim());mark("topic: "+out.topic)}}
+  if(tm){out.topic=titleCase(tm[1].trim());mark("topic: "+out.topic);text=text.slice(0,tm.index)+" ".repeat(tm[0].length)+text.slice(tm.index+tm[0].length)}
+  if(!out.topic){const ab=text.match(/\babout\s+([a-z][a-z0-9&' -]{1,30}?)(?=,|\.|$|\bslides?\b)/);if(ab){out.topic=titleCase(ab[1].trim());mark("topic: "+out.topic);text=text.slice(0,ab.index)+" ".repeat(ab[0].length)+text.slice(ab.index+ab[0].length)}}
   /* ---- hex colours, in order ---- */
   const hexes=[];
   text=text.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g,(m,h)=>{hexes.push(normHex(h));return " "});
@@ -1121,8 +1197,11 @@ function parsePromptText(raw){
     if(idx>=0){found.push({w,hex:NAMED_COLORS[w],idx});text=text.split(w).join(" ")}
   }
   found.sort((a,b)=>a.idx-b.idx);
-  const namedHexes=found.map(f=>f.hex);
-  found.forEach(f=>mark("colour: "+f.w));
+  /* exclusions from the negation pass win over positive mentions */
+  const kept=found.filter(f=>!out.excludedColors.includes(f.hex));
+  for(let i=hexes.length-1;i>=0;i--)if(out.excludedColors.includes(hexes[i]))hexes.splice(i,1);
+  const namedHexes=kept.map(f=>f.hex);
+  kept.forEach(f=>mark("colour: "+f.w));
   const allHexes=hexes.concat(namedHexes);
   if(allHexes.length){out.base=allHexes[0];mark("theme base "+allHexes[0]);if(allHexes[1]){out.accent=allHexes[1];mark("accent "+allHexes[1])}}
   /* ---- purpose ---- */
@@ -1140,8 +1219,16 @@ function parsePromptText(raw){
   for(const st of ["corporate","minimal","bold","elegant","playful"]){
     if(text.includes(" "+st+" ")||text.includes(" "+st+",")){out.style=st;mark("style: "+st);text=text.split(st).join(" ");break}
   }
-  if(/\bdark\b/.test(text)){out.dark=true;mark("dark theme");text=text.replace(/\bdark\b/g," ")}
-  if(/\blight\b/.test(text)){out.dark=false;text=text.replace(/\blight\b/g," ")}
+  /* dark/light: negations already blanked their spans; when both words
+     survive, the LAST mention wins (it is the final instruction). */
+  {
+    const darkIdx=text.search(/\bdark\b/), lightIdx=text.search(/\blight\b/);
+    if(out.noDark){out.dark=false;text=text.replace(/\bdark\b/g," ")}
+    else if(darkIdx>=0&&(lightIdx<0||darkIdx>lightIdx)){out.dark=true;mark("dark theme")}
+    if(out.noLight&&darkIdx<0){out.dark=true;mark("dark theme (no light)")}
+    else if(lightIdx>=0&&(darkIdx<0||lightIdx>darkIdx)){out.dark=false;mark("light theme")}
+    text=text.replace(/\bdark\b/g," ").replace(/\blight\b/g," ");
+  }
   /* ---- sections, in prompt order ---- */
   text=text.replace(/[,;.]/g," ");
   const hits=[];
@@ -1159,6 +1246,7 @@ function parsePromptText(raw){
   for(const h of hits){
     text=text.split(h.word).join(" ");
     if(h.type==="content")continue;
+    if(out.excludedSections.includes(h.type))continue;
     if(seenType.has(h.type))continue;
     seenType.add(h.type);
     out.sections.push({type:h.type});
@@ -1191,6 +1279,14 @@ function parsePromptText(raw){
       if(out.headingFont&&out.bodyFont)break;
     }
   }
+  /* ---- descriptive words -> real parameters (never "not understood") ---- */
+  if(/\bpastel\b/.test(text)){out.pastel=Math.max(out.pastel||0,0.55);mark("pastel: colours softened");text=text.replace(/\bpastel\b/g," ")}
+  if(/\bsoft\b/.test(text)){out.pastel=Math.max(out.pastel||0,0.35);mark("soft: gentler colours");text=text.replace(/\bsoft\b/g," ")}
+  if(/\bgentle\b/.test(text)){out.pastel=Math.max(out.pastel||0,0.3);text=text.replace(/\bgentle\b/g," ")}
+  if(/\bfresh\b/.test(text)){out.pastel=Math.max(out.pastel||0,0.25);if(out.dark===undefined)out.dark=false;text=text.replace(/\bfresh\b/g," ")}
+  if(/\bclean\b/.test(text)){if(!out.style){out.style="minimal";mark("style: minimal (clean)")}text=text.replace(/\bclean\b/g," ")}
+  if(/\bfriendly\b/.test(text)){if(!out.style){out.style="playful";mark("style: playful (friendly)")}text=text.replace(/\bfriendly\b/g," ")}
+  if(/\bwarm\b/.test(text)){out.warm=true;mark("warm accent");text=text.replace(/\bwarm\b/g," ")}
   /* ---- honest unknown words ---- */
   const leftovers=text.replace(/[^a-z\s]/g," ").split(/\s+/).filter(Boolean);
   const unk=[];
@@ -1209,8 +1305,14 @@ function buildDeckFromParse(p){
   if(p.fmt)state.fmt=p.fmt;
   if(p.titleText)state.topic=p.titleText;
   else if(p.topic)state.topic=p.topic;
-  const base=p.base||PURPOSE_BASE[state.purpose];
-  state.theme=deriveTheme(base,p.accent||null,state.dark);
+  let base=p.base||PURPOSE_BASE[state.purpose];
+  let accent=p.accent||null;
+  /* descriptive transforms: pastel/soft soften the actual theme colours
+     (and force a light theme); warm warms the accent. Applied to the
+     prompt's own colours — never a silent palette swap. */
+  if(p.pastel){base=blendHex(base,"#ffffff",p.pastel);if(accent)accent=blendHex(accent,"#ffffff",p.pastel);state.dark=false}
+  if(p.warm&&accent)accent=blendHex(accent,"#f59e0b",0.22);
+  state.theme=deriveTheme(base,accent,state.dark);
   const fonts=STYLE_FONTS[state.style];
   state.headingFont=p.headingFont||fonts.heading;
   state.bodyFont=p.bodyFont||fonts.body;
@@ -1242,6 +1344,15 @@ function buildDeckFromParse(p){
       secs.splice(at,0,{type:"content"});
     }
   }
+  /* exclusions are enforced at build level too: a section type the user
+     negated must not re-enter through the purpose defaults or the
+     count fill. The deck is topped back up with neutral content slides. */
+  if(p.excludedSections&&p.excludedSections.length){
+    secs=secs.filter(s=>!p.excludedSections.includes(s.type));
+    if(p.count){while(secs.length<p.count)secs.push({type:"content"})}
+    if(!secs.length)secs=[{type:"title"},{type:"content"}];
+    if(!secs.some(s=>s.type==="title"))secs.unshift({type:"title"});
+  }
   oidc=0;
   let contentVi=0;
   state.slides=secs.map((s,i)=>{
@@ -1271,8 +1382,32 @@ function refineColour(text){
   return null;
 }
 function parseRefine(raw){
-  const text=" "+String(raw||"").toLowerCase().replace(/\s+/g," ")+" ";
+  let text=" "+String(raw||"").toLowerCase().replace(/\s+/g," ")+" ";
   const changes=[];
+  /* negation guard: a colour named under no / not / without / never is
+     an EXCLUSION, never an application. Blank those spans before any
+     colour matching; if the excluded colour is the current accent or
+     base, replace it with a derived/default one and say so. */
+  {
+    const exclHex=[];
+    const cueRe=/\b(?:no|not|without|never)\s+(?:the\s+|a\s+)?/g; let cm;
+    while((cm=cueRe.exec(text))!==null){
+      const rest=text.slice(cm.index+cm[0].length);
+      const cmatch=rest.match(/^((?:dark |light |deep |bright |hot )?[a-z]+(?:\s[a-z]+)?)/);
+      let hx=null, spanLen=0;
+      const hexM=rest.match(/^#([0-9a-f]{6}|[0-9a-f]{3})\b/);
+      if(hexM){hx=normHex(hexM[1]);spanLen=hexM[0].length}
+      else if(cmatch){
+        const phrase=cmatch[1].trim();
+        for(const w of COLOR_WORDS){ if(phrase===w||phrase.startsWith(w+" ")){hx=NAMED_COLORS[w];spanLen=w.length;break} }
+      }
+      if(hx){ exclHex.push(hx); const from=cm.index, to=cm.index+cm[0].length+spanLen; text=text.slice(0,from)+" ".repeat(to-from)+text.slice(to); }
+    }
+    if(exclHex.length){
+      if(exclHex.includes(state.theme.accent)){ state.theme=deriveTheme(state.theme.base,null,state.dark); changes.push("excluded accent replaced") }
+      if(exclHex.includes(state.theme.base)){ state.theme=deriveTheme(PURPOSE_BASE[state.purpose],state.theme.accent,state.dark); changes.push("excluded base replaced") }
+    }
+  }
   /* colour changes */
   const col=refineColour(text);
   if(col){
