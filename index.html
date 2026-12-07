@@ -1106,7 +1106,8 @@ const PURPOSE_WORDS=[
   ["pitch deck","pitch"],["pitch","pitch"],["investor","pitch"],["fundraising","pitch"],
   ["marketing","marketing"],["education","education"],["course","education"],["lesson","education"],["teaching","education"],
   ["webinar","webinar"],["workshop","webinar"],["portfolio","portfolio"],["personal brand","portfolio"],
-  ["business report","report"],["annual report","report"],["report","report"],["quarterly","report"]
+  ["business report","report"],["annual report","report"],["report","report"],["quarterly","report"],
+  ["business","report"],["company","report"],["corporate deck","report"]
 ];
 const NUM_WORDS={five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,eighteen:18,twenty:20};
 const STOPWORDS=new Set(("a an the and or of with for in on to from slide slides deck presentation presentations powerpoint ppt keynote google template templates design designs please make makes making create creates creating generate give me my it its this that very really just by as at be is are was were do does done want wants like such other more most much many over under into onto per each all any some no not about using use used theme color colors colour colours style styled look looking modern clean professional simple deck\u2019s").split(" "));
@@ -1206,8 +1207,12 @@ function parsePromptText(raw){
   if(allHexes.length){out.base=allHexes[0];mark("theme base "+allHexes[0]);if(allHexes[1]){out.accent=allHexes[1];mark("accent "+allHexes[1])}}
   /* ---- purpose ---- */
   for(const [w,p] of PURPOSE_WORDS){
-    if(text.includes(" "+w+" ")||text.includes(" "+w+",")){out.purpose=p;mark("purpose: "+PURPOSE_LABEL[p]);text=text.split(w).join(" ");break}
+    if(text.includes(" "+w+" ")||text.includes(" "+w+",")){out.purpose=p;mark("purpose: "+PURPOSE_LABEL[p]);break}
   }
+  /* EVERY purpose word is vocabulary: once one purpose wins, the others
+     ("business" next to "pitch deck") are the same instruction family —
+     consumed, never reported as not understood */
+  if(out.purpose){for(const [w] of PURPOSE_WORDS){text=text.split(w).join(" ")}}
   /* ---- format ---- */
   if(/\b4\s*[:x×by]\s*3\b/.test(text)||text.includes(" 4:3 ")){out.fmt="4:3";mark("format 4:3");text=text.replace(/4\s*[:x×by]\s*3/g," ")}
   else if(/\b16\s*[:x×by]\s*9\b/.test(text)||text.includes("widescreen")){out.fmt="16:9";mark("format 16:9");text=text.replace(/16\s*[:x×by]\s*9/g," ")}
