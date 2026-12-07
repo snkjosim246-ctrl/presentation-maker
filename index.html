@@ -1,0 +1,2016 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>Presentation Maker</title>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --stage:#e8ecf1;
+    --panel:#ffffff;
+    --panel-2:#f2f4f8;
+    --line:#dde2ea;
+    --line-soft:#e7ebf1;
+    --ink:#131a26;
+    --text:#232c3d;
+    --muted:#68707d;
+    --faint:#98a0ad;
+    --dark:#141a24;
+    --gold:#b97f0e;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--stage);
+    color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:15px;
+    line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  button{font:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--dark);outline-offset:2px}
+
+  /* ---------- App frame: top bar + 3 columns ---------- */
+  .app{display:flex;flex-direction:column;min-height:100vh;width:100%}
+  .topbar{
+    display:flex;align-items:center;gap:16px;
+    background:var(--panel);border-bottom:1px solid var(--line);
+    padding:10px 18px;position:relative;z-index:5;
+  }
+  .tb-title h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.01em;color:var(--ink);white-space:nowrap}
+  .tb-title h1 .accent{color:var(--gold)}
+  .tb-sub{margin:0;color:var(--muted);font-size:12px;white-space:nowrap}
+  .tb-chip{
+    margin:0 auto;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;
+    padding:6px 16px;font-weight:600;font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .tb-actions{display:flex;align-items:center;gap:14px}
+  .offline{color:var(--faint);font-size:11px;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+  .btn-export-top{
+    background:var(--dark);color:#fff;border:1px solid var(--dark);border-radius:9px;padding:9px 22px;
+    font-weight:700;font-size:13.5px;min-height:40px;white-space:nowrap;
+  }
+  .btn-export-top:hover{background:#232c3d}
+  .workbench{
+    flex:1;display:grid;grid-template-columns:302px minmax(0,1fr) 302px;
+    gap:14px;padding:14px;align-items:stretch;min-height:0;
+  }
+  .inspector,.rightpanel{
+    min-width:0;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px 16px 22px;overflow-y:auto;max-height:calc(100vh - 105px);
+  }
+  .inspector section,.rightpanel section{border-top:1px solid var(--line-soft);padding:16px 0 6px}
+  .inspector section:first-child,.rightpanel section:first-child{border-top:none;padding-top:2px}
+  .inspector h2,.rightpanel h2{
+    margin:0 0 12px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);
+    display:flex;justify-content:space-between;align-items:baseline;
+  }
+  h2 .hint{letter-spacing:0;text-transform:none;font-weight:400;color:var(--faint);font-size:11px}
+  .hint{color:var(--faint);font-size:12.5px;margin:8px 0 0}
+
+  /* Buttons */
+  .btn{
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--ink);
+    padding:8px 14px;font-weight:600;white-space:nowrap;min-height:40px;
+  }
+  .btn:hover{border-color:var(--dark)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.small{min-height:34px;padding:5px 10px;font-size:12.5px}
+
+  /* Prompt */
+  .prompt-area{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font:inherit;font-size:13.5px;color:var(--ink);resize:vertical}
+  .parse-chips{display:none;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .parse-chips.show{display:flex}
+  .parse-chips .chip{border:1px solid var(--line);background:var(--panel-2);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600}
+  .parse-chips .chip.unknown{border-color:#b3543f;color:#b3402a}
+  .parse-chips .chip-label{font-size:12px;color:var(--muted);font-weight:700;align-self:center}
+  .prompt-status{font-size:12.5px;margin-top:8px;color:var(--muted)}
+  .prompt-status.ok{color:#3d7a2e}.prompt-status.err{color:#b3402a}
+  .ex-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .ex-row button{border:1px dashed var(--line);background:var(--panel-2);border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:600;color:var(--muted);min-height:30px}
+  .ex-row button:hover{color:var(--ink);border-color:var(--dark)}
+
+  /* Controls */
+  .ctl{margin-bottom:14px}
+  .ctl:last-child{margin-bottom:0}
+  .ctl-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:5px}
+  .ctl-head label{font-size:13.5px;font-weight:600;color:var(--ink)}
+  .ctl-head .val{
+    color:var(--ink);font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;
+    border:1px solid var(--line);border-radius:6px;background:var(--panel-2);padding:2px 6px;width:74px;text-align:center;
+  }
+  input[type="range"]{width:100%;accent-color:var(--dark);height:30px;cursor:pointer}
+  input[type="color"]{
+    width:52px;height:38px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;flex:none;
+  }
+  .hex-input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;font-size:13px;color:var(--ink)}
+  .color-row{display:flex;align-items:center;gap:10px}
+  select{
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--ink);
+    padding:8px 10px;font:inherit;min-height:40px;width:100%;
+  }
+  .check-row{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer;min-height:2.25rem}
+  .check-row input{width:19px;height:19px;accent-color:var(--dark)}
+  .num-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .num-grid .field{margin-bottom:0}
+
+  /* Slides list (inspector) */
+  .slide-list{list-style:none;margin:0;padding:0}
+  .slide-item{
+    border:1px solid var(--line-soft);border-radius:9px;margin-bottom:7px;background:var(--panel-2);
+    padding:8px 9px;cursor:pointer;
+  }
+  .slide-item.sel{border-color:var(--dark);box-shadow:inset 0 0 0 1px var(--dark);background:var(--panel)}
+  .slide-top{display:flex;align-items:center;gap:7px}
+  .slide-name{font-size:13px;font-weight:700;color:var(--ink);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .slide-num{font-size:11px;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+  .lbtn{flex:none;width:30px;min-height:30px;height:30px;border:1px solid var(--line);background:var(--panel);border-radius:7px;font-size:12px;color:var(--ink);padding:0}
+  .lbtn:hover{border-color:var(--dark)}
+  .lbtn.off{opacity:.42}
+  .lbtn.danger{color:#b3402a}
+
+  /* Layers */
+  .layer-list{list-style:none;margin:0;padding:0}
+  .layer-item{
+    border:1px solid var(--line-soft);border-radius:9px;margin-bottom:7px;background:var(--panel-2);
+    padding:8px 9px;cursor:pointer;
+  }
+  .layer-item.sel{border-color:var(--dark);box-shadow:inset 0 0 0 1px var(--dark);background:var(--panel)}
+  .layer-top{display:flex;align-items:center;gap:7px}
+  .layer-name{font-size:13px;font-weight:700;color:var(--ink);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .layer-kind{font-size:10.5px;color:var(--faint);font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+  .layer-sub{display:flex;gap:6px;margin-top:7px;align-items:center}
+  .layer-sub .lbtn{flex:1}
+  .layer-sub .layer-pos{font-size:11px;color:var(--faint);font-weight:700;font-variant-numeric:tabular-nums;padding:0 2px}
+
+  /* Details list */
+  .obj-list{list-style:none;margin:0;padding:0}
+  .obj-list li{
+    display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+    padding:8px 10px;border:1px solid var(--line-soft);border-radius:8px;margin-bottom:6px;
+    background:var(--panel-2);font-size:12.5px;
+  }
+  .obj-list li .k{color:var(--muted);font-weight:600}
+  .obj-list li .v{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+
+  /* Metadata + Export */
+  .fmt-tabs{display:flex;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px;margin-bottom:12px}
+  .fmt-tabs button{flex:1;min-height:36px;border-radius:6px;font-weight:700;font-size:13px;color:var(--muted);background:none;border:none}
+  .fmt-tabs button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px rgba(19,26,38,.14)}
+  .fmt-tabs button:disabled{opacity:.4;cursor:not-allowed}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--ink)}
+  .field input[type="text"],.field textarea,.field input[type="number"]{
+    width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    color:var(--ink);padding:9px 12px;font:inherit;font-size:13.5px;
+  }
+  .field textarea{resize:vertical}
+  .export-main{
+    width:100%;min-height:50px;border:1px solid var(--dark);border-radius:9px;background:var(--dark);color:#fff;
+    font-weight:700;font-size:14.5px;
+  }
+  .export-main:hover{background:#232c3d}
+  .dl-row{display:flex;gap:8px;margin-top:10px}
+  .dl-row .btn{flex:1;min-height:38px;font-size:12.5px;padding:6px 4px}
+  .status{color:var(--muted);font-size:12.5px;margin:10px 0 0;min-height:1.2em}
+  .status.busy{color:var(--gold)}
+  .kw-count{font-size:12.5px;color:var(--muted)}
+  .kw-count b{color:var(--ink)}
+
+  /* ---------- Stage ---------- */
+  .stage{
+    min-width:0;display:flex;flex-direction:column;align-items:center;
+    overflow-y:auto;max-height:calc(100vh - 105px);padding:4px 6px 10px;
+    background:transparent;border:none;
+  }
+  .stage-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:12px;width:100%;max-width:980px}
+  .stage-head .cur{font-size:17px;font-weight:700;color:var(--ink)}
+  .stage-head .meta{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .stage-head .again{margin-left:auto}
+  .frame{
+    background:
+      repeating-conic-gradient(#eef1f5 0% 25%, #e2e7ee 0% 50%) 0 0/22px 22px;
+    border:1px solid var(--line);border-radius:10px;padding:10px;
+    display:flex;align-items:flex-start;justify-content:center;overflow:auto;width:100%;max-width:982px;min-width:0;
+    box-shadow:0 2px 14px rgba(19,26,38,.08);
+  }
+  .slide-wrap{width:100%;line-height:0}
+  svg#slideSvg{display:block;width:100%;height:auto;border-radius:4px;box-shadow:0 6px 28px rgba(19,26,38,.18);touch-action:none;background:#fff}
+  svg#slideSvg .obj{cursor:grab}
+  svg#slideSvg .obj.locked{cursor:default}
+  .sel-box{fill:none;stroke:#2b6cb0;stroke-width:3;stroke-dasharray:10 7;pointer-events:none}
+  .sel-handle{fill:#fff;stroke:#2b6cb0;stroke-width:3;cursor:nwse-resize}
+  .thumbs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:14px;max-width:982px}
+  .thumb{
+    width:118px;border:2px solid var(--line);border-radius:8px;padding:3px;background:var(--panel);
+    cursor:pointer;line-height:0;min-height:0;
+  }
+  .thumb svg{width:100%;height:auto;display:block;border-radius:4px}
+  .thumb.sel{border-color:var(--dark);box-shadow:0 0 0 1px var(--dark)}
+  .thumb .tnum{display:block;font-size:10.5px;font-weight:700;color:var(--muted);text-align:center;padding:3px 0 1px;line-height:1.2}
+  .zoombar{
+    margin:14px auto 0;display:flex;align-items:center;gap:4px;
+    background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:4px 10px;
+    box-shadow:0 1px 6px rgba(19,26,38,.07);font-variant-numeric:tabular-nums;
+  }
+  .zoombar button{min-height:30px;width:auto;padding:0 10px;border-radius:6px;font-size:12.5px;font-weight:700;color:var(--ink);background:none;border:none}
+  .zoombar button:hover{background:var(--panel-2)}
+  .zoombar .zb-sep{width:1px;height:18px;background:var(--line);margin:0 8px}
+  .zoombar .zb-size{font-size:12.5px;color:var(--muted)}
+  .stage-foot{color:var(--faint);font-size:12.5px;margin:12px 0 0;text-align:center;max-width:900px}
+
+  .font-results{max-height:170px;overflow-y:auto;border:1px solid var(--line-soft);border-radius:8px;margin-top:6px}
+  .font-results button{display:block;width:100%;text-align:left;background:var(--panel);border:none;border-bottom:1px solid var(--line-soft);padding:7px 10px;font-size:13px;color:var(--ink);min-height:34px}
+  .font-results button:hover{background:var(--panel-2)}
+
+  @media (max-width:1180px){
+    .workbench{grid-template-columns:272px minmax(0,1fr) 272px}
+  }
+  @media (max-width:900px){
+    .workbench{grid-template-columns:1fr}
+    .stage{order:-1;max-height:none;overflow:visible}
+    .inspector,.rightpanel{max-height:none;overflow:visible}
+    .tb-sub,.offline{display:none}
+    .tb-chip{display:none}
+  }
+  @media (prefers-reduced-motion: reduce){*{transition:none !important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="tb-title">
+      <h1>Presentation <span class="accent">Maker</span></h1>
+      <p class="tb-sub">Stock-ready slide decks from a prompt — real editable PPTX, not pictures of slides.</p>
+    </div>
+    <div class="tb-chip" id="sizeChip" title="Deck format">16:9 · 1920 × 1080 · 0 slides</div>
+    <div class="tb-actions">
+      <span class="offline">Prompt-first · No sign-in</span>
+      <button class="btn-export-top" id="topExport" type="button">Export</button>
+    </div>
+  </header>
+
+  <div class="workbench">
+
+    <!-- ============ LEFT INSPECTOR ============ -->
+    <aside class="inspector">
+
+      <section aria-labelledby="h-prompt">
+        <h2 id="h-prompt">✨ Prompt <span class="hint">describe the deck</span></h2>
+        <textarea class="prompt-area" id="promptText" rows="3" placeholder="e.g. 10 slide pitch deck for a coffee startup, navy and gold, corporate, title: &quot;BeanWorks&quot;">10 slide pitch deck for a coffee startup, navy blue and gold, corporate, title: "BeanWorks"</textarea>
+        <button class="btn" id="promptGo" type="button" style="width:100%;margin-top:10px;">Build deck from prompt</button>
+        <div class="parse-chips" id="promptChips" aria-live="polite"></div>
+        <p class="prompt-status" id="promptStatus" role="status"></p>
+        <div class="ex-row" id="exRow"></div>
+        <p class="hint">Read locally by a built-in rule parser — no AI, no key. It understands deck purposes (pitch, marketing, education, webinar, portfolio, business report), slide counts ("10 slides"), sections in the order you name them (title, agenda, about, services, stats, chart, timeline, team, pricing, testimonial, quote, contact, problem, solution), quoted text and labels (title:, subtitle:, point 1:), colour words and exact hex (first colour = theme base, second = accent — never swapped for a fixed palette), styles (corporate, minimal, bold, elegant, playful, dark) and formats (16:9, 4:3). Words it cannot map are listed honestly, never silently dropped.</p>
+        <div style="margin-top:14px;">
+          <div class="ctl-head"><label for="refineText">🔧 Refine — change one thing, keep the rest</label></div>
+          <textarea class="prompt-area" id="refineText" rows="2" placeholder="e.g. make the accent gold — or: bigger titles — or: add a pricing slide — or: make it dark"></textarea>
+          <button class="btn" id="refineGo" type="button" style="width:100%;margin-top:8px;">Refine this deck</button>
+          <div class="parse-chips" id="refineChips" aria-live="polite"></div>
+          <p class="prompt-status" id="refineStatus" role="status"></p>
+          <p class="hint">Refine edits the CURRENT deck: only the aspect you name changes — your slide order, texts and per-object edits stay exactly as they are.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-deck">
+        <h2 id="h-deck">Deck</h2>
+        <div class="field">
+          <label for="purposeSel">Purpose</label>
+          <select id="purposeSel">
+            <option value="pitch">Investor pitch deck</option>
+            <option value="marketing">Marketing deck</option>
+            <option value="education">Education / course deck</option>
+            <option value="webinar">Webinar deck</option>
+            <option value="portfolio">Portfolio / personal brand</option>
+            <option value="report">Business report</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="formatSel">Format</label>
+          <select id="formatSel">
+            <option value="16:9">16:9 widescreen — 1920 × 1080</option>
+            <option value="4:3">4:3 classic — 1440 × 1080</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="styleSel">Style</label>
+          <select id="styleSel">
+            <option value="corporate">Corporate</option>
+            <option value="minimal">Minimal</option>
+            <option value="bold">Bold</option>
+            <option value="elegant">Elegant</option>
+            <option value="playful">Playful</option>
+          </select>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="darkChk" />
+          <span>Dark theme</span>
+        </label>
+        <div class="dl-row">
+          <button class="btn" id="undoBtn" type="button">↩ Undo</button>
+          <button class="btn" id="redoBtn" type="button">↪ Redo</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-theme">
+        <h2 id="h-theme">Theme colours <span class="hint">any colour</span></h2>
+        <div class="ctl">
+          <div class="ctl-head"><label for="baseCol">Theme base</label></div>
+          <div class="color-row">
+            <input type="color" id="baseCol" value="#16275c" />
+            <input class="hex-input" id="baseHex" type="text" value="#16275c" spellcheck="false" />
+          </div>
+        </div>
+        <div class="ctl">
+          <div class="ctl-head"><label for="accentCol">Accent</label></div>
+          <div class="color-row">
+            <input type="color" id="accentCol" value="#d4a017" />
+            <input class="hex-input" id="accentHex" type="text" value="#d4a017" spellcheck="false" />
+          </div>
+        </div>
+        <p class="hint">Background, card, ink and on-colour shades are derived from these two by HSL — the whole deck stays consistent, and any object can still be given its own exact colour in Details.</p>
+      </section>
+
+      <section aria-labelledby="h-fonts">
+        <h2 id="h-fonts">Theme fonts <span class="hint">1,900+ families</span></h2>
+        <div class="field">
+          <label for="headingFontSearch">Heading font — search the full Google Fonts index</label>
+          <input type="text" id="headingFontSearch" placeholder="Search headings font…" autocomplete="off" />
+          <div class="font-results" id="headingFontResults" hidden></div>
+        </div>
+        <div class="field">
+          <label for="bodyFontSearch">Body font</label>
+          <input type="text" id="bodyFontSearch" placeholder="Search body font…" autocomplete="off" />
+          <div class="font-results" id="bodyFontResults" hidden></div>
+        </div>
+        <div class="field">
+          <label for="fontByName">Load any font by name</label>
+          <div class="color-row">
+            <input class="hex-input" id="fontByName" type="text" placeholder="e.g. Oswald" />
+            <button class="btn small" id="fontByNameGo" type="button">Load</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="fontUpload">Or upload a .ttf / .otf</label>
+          <input type="file" id="fontUpload" accept=".ttf,.otf" />
+        </div>
+        <p class="prompt-status" id="fontStatus" role="status"></p>
+        <p class="hint">Fonts load as real TTFs from the @expo-google-fonts builds on jsDelivr (CORS-open). A family that cannot be downloaded is reported — never silently swapped. In the PPTX the font is named as real text formatting, so PowerPoint / Google Slides use it when installed.</p>
+      </section>
+
+      <section aria-labelledby="h-slides">
+        <h2 id="h-slides">Slides <span class="hint" id="slideCountHint"></span></h2>
+        <ul class="slide-list" id="slideList"></ul>
+        <div class="field" style="margin-top:10px;">
+          <label for="addSlideType">Add a slide</label>
+          <select id="addSlideType">
+            <option value="title">Title</option>
+            <option value="agenda">Agenda</option>
+            <option value="about">About</option>
+            <option value="content">Content / bullets</option>
+            <option value="services">Services / features</option>
+            <option value="stats">Stats / numbers</option>
+            <option value="chart">Chart</option>
+            <option value="timeline">Timeline / roadmap</option>
+            <option value="team">Team</option>
+            <option value="pricing">Pricing</option>
+            <option value="testimonial">Testimonial</option>
+            <option value="quote">Quote</option>
+            <option value="gallery">Gallery / work</option>
+            <option value="section">Section divider</option>
+            <option value="contact">Contact / closing</option>
+          </select>
+        </div>
+        <button class="btn" id="addSlideBtn" type="button" style="width:100%;">+ Add slide after current</button>
+      </section>
+
+    </aside>
+
+    <!-- ============ CENTRE STAGE ============ -->
+    <main class="stage">
+      <div class="stage-head">
+        <span class="cur" id="stageTitle">Slide 1</span>
+        <span class="meta" id="stageMeta"></span>
+        <span class="again">
+          <button class="btn small" id="prevSlide" type="button">← Prev</button>
+          <button class="btn small" id="nextSlide" type="button">Next →</button>
+        </span>
+      </div>
+      <div class="frame">
+        <div class="slide-wrap" id="slideWrap">
+          <svg id="slideSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Current slide preview"></svg>
+        </div>
+      </div>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="zoombar">
+        <button id="addTextBtn" type="button">+ Text</button>
+        <button id="addRectBtn" type="button">+ Shape</button>
+        <button id="addImageBtn" type="button">+ Image frame</button>
+        <span class="zb-sep"></span>
+        <span class="zb-size" id="stageSize">1920 × 1080 design · exports at 2×</span>
+      </div>
+      <p class="stage-foot">Click any object to select it. Drag to move, drag the corner handle to resize. Everything on the slide is a real layer — edit it in the Layers and Details panels, or export a genuinely editable PPTX.</p>
+    </main>
+
+    <!-- ============ RIGHT PANEL ============ -->
+    <aside class="rightpanel">
+
+      <section aria-labelledby="h-layers">
+        <h2 id="h-layers">Layers <span class="hint">this slide</span></h2>
+        <ul class="layer-list" id="layerList"></ul>
+        <p class="hint" id="noSelHint">Select an object on the slide or in this list to edit it below.</p>
+      </section>
+
+      <section aria-labelledby="h-details" id="detailsSection" hidden>
+        <h2 id="h-details">Details <span class="hint" id="detailKind"></span></h2>
+        <div class="field" id="dTextField">
+          <label for="dText">Text</label>
+          <textarea id="dText" rows="3"></textarea>
+        </div>
+        <div class="num-grid">
+          <div class="field"><label for="dX">X</label><input type="number" id="dX" step="1" /></div>
+          <div class="field"><label for="dY">Y</label><input type="number" id="dY" step="1" /></div>
+          <div class="field"><label for="dW">Width</label><input type="number" id="dW" step="1" min="4" /></div>
+          <div class="field"><label for="dH">Height</label><input type="number" id="dH" step="1" min="4" /></div>
+          <div class="field"><label for="dRot">Rotation °</label><input type="number" id="dRot" step="1" /></div>
+          <div class="field"><label for="dOp">Opacity %</label><input type="number" id="dOp" step="1" min="0" max="100" /></div>
+        </div>
+        <div class="field" id="dSizeField" style="margin-top:12px;">
+          <label for="dSize">Text size (design px)</label>
+          <input type="number" id="dSize" step="1" min="8" max="400" />
+        </div>
+        <div class="ctl" id="dFillCtl">
+          <div class="ctl-head"><label for="dFill">Fill / text colour — any colour</label></div>
+          <div class="color-row">
+            <input type="color" id="dFill" value="#131a26" />
+            <input class="hex-input" id="dFillHex" type="text" value="#131a26" spellcheck="false" />
+          </div>
+        </div>
+        <div class="field" id="dFontField">
+          <label for="dFontSearch">Font — search all families, or type any name</label>
+          <input type="text" id="dFontSearch" placeholder="Search font…" autocomplete="off" />
+          <div class="font-results" id="dFontResults" hidden></div>
+        </div>
+        <label class="check-row" id="dBoldRow">
+          <input type="checkbox" id="dBold" />
+          <span>Bold</span>
+        </label>
+        <div class="dl-row">
+          <button class="btn" id="dDup" type="button">Duplicate</button>
+          <button class="btn" id="dDel" type="button">Delete</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="h-meta">
+        <h2 id="h-meta">Metadata <span class="hint">for stock upload</span></h2>
+        <div class="field">
+          <label for="metaTitle">Title</label>
+          <input type="text" id="metaTitle" />
+        </div>
+        <div class="field">
+          <label for="metaDesc">Description</label>
+          <textarea id="metaDesc" rows="3"></textarea>
+        </div>
+        <div class="field">
+          <label for="metaKw">Keywords <span class="kw-count" id="kwCount"></span></label>
+          <textarea id="metaKw" rows="5"></textarea>
+        </div>
+        <button class="btn small" id="kwFix" type="button">Auto-fix to exactly 45</button>
+      </section>
+
+      <section aria-labelledby="h-export">
+        <h2 id="h-export">Export</h2>
+        <div class="fmt-tabs" role="group" aria-label="Export format">
+          <button type="button" id="fmtPptx" aria-pressed="true">PPTX</button>
+          <button type="button" id="fmtPng" aria-pressed="false">PNG ZIP</button>
+          <button type="button" id="fmtPdf" aria-pressed="false">PDF</button>
+        </div>
+        <div class="field">
+          <label for="fileName">File name</label>
+          <input type="text" id="fileName" value="presentation" />
+        </div>
+        <button class="export-main" id="exportMain" type="button">Export PPTX</button>
+        <div class="dl-row">
+          <button class="btn" id="dlCsv" type="button">Metadata CSV</button>
+          <button class="btn" id="dlPng1" type="button">This slide PNG</button>
+        </div>
+        <p class="status" id="exportStatus" role="status"></p>
+        <p class="hint" id="exportHint">PPTX opens in PowerPoint and Google Slides with real editable text and shapes — not flattened pictures. PNG ZIP holds every slide at 2× (3840 × 2160). The PDF is a print/preview file of the same slides.</p>
+      </section>
+
+    </aside>
+  </div>
+</div>
+<script>
+"use strict";
+/* =====================================================================
+   Presentation Maker — prompt-first, deterministic, local parser.
+   A deck is a list of slides; a slide is a list of layered objects in
+   design units (1920×1080 for 16:9, 1440×1080 for 4:3). The same object
+   list drives the stage SVG, the 2× PNG renders, the PDF and the real
+   editable PPTX — they can never drift apart.
+   ===================================================================== */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const escXml=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+function normHex(h){h=String(h).replace("#","").toLowerCase();if(h.length===3)h=h.split("").map(c=>c+c).join("");return "#"+h}
+function hexOk(s){return /^#?[0-9a-f]{6}$/i.test(String(s).trim())||/^#?[0-9a-f]{3}$/i.test(String(s).trim())}
+function hexToHsl(hex){const n=parseInt(normHex(hex).slice(1),16);let r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b);let h=0,s=0,l=(mx+mn)/2;if(mx!==mn){const d=mx-mn;s=l>0.5?d/(2-mx-mn):d/(mx+mn);switch(mx){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;default:h=(r-g)/d+4}h*=60}return{h,s,l}}
+function hslToHex(h,s,l){h=((h%360)+360)%360;s=clamp(s,0,1);l=clamp(l,0,1);const c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2;let r=0,g=0,b=0;if(h<60){r=c;g=x}else if(h<120){r=x;g=c}else if(h<180){g=c;b=x}else if(h<240){g=x;b=c}else if(h<300){r=x;b=c}else{r=c;b=x}const to=v=>Math.round((v+m)*255).toString(16).padStart(2,"0");return "#"+to(r)+to(g)+to(b)}
+function shade(hex,dl,ds){const c=hexToHsl(hex);return hslToHex(c.h,c.s+(ds||0),c.l+dl)}
+function luminance(hex){const n=parseInt(normHex(hex).slice(1),16);return (0.2126*(n>>16&255)+0.7152*(n>>8&255)+0.0722*(n&255))/255}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800)}
+function downloadText(text,name,type){downloadBlob(new Blob([text],{type:type||"text/plain;charset=utf-8"}),name)}
+
+const NAMED_COLORS={
+  "sky blue":"#38bdf8","light blue":"#7dd3fc","dark blue":"#1e3a8a","navy blue":"#16275c",
+  "royal blue":"#2b4acb","baby blue":"#a5cdf5","hot pink":"#ec4899","deep purple":"#4c1d95",
+  "dark green":"#14532d","light green":"#86efac","forest green":"#166534","olive green":"#65a30d",
+  "dark red":"#7f1d1d","deep red":"#991b1b","bright red":"#ef2b2b","burgundy":"#6d1220",
+  "wine":"#722f37","maroon":"#7b1e26","crimson":"#c2183f","scarlet":"#e0342b",
+  "black":"#101014","white":"#ffffff","gray":"#8a8f98","grey":"#8a8f98","silver":"#c7ccd4",
+  "charcoal":"#2b2f36","blue":"#2563eb","navy":"#16275c","teal":"#0f766e","cyan":"#06b6d4",
+  "turquoise":"#1fb6a6","aqua":"#22c3d6","purple":"#7c3aed","violet":"#8b5cf6","lavender":"#b7a6e8",
+  "indigo":"#4f46e5","pink":"#f472b6","magenta":"#d626a8","rose":"#e0526e","coral":"#fb7185",
+  "red":"#dc2626","orange":"#f97316","amber":"#f59e0b","gold":"#d4a017","golden":"#d4a017",
+  "yellow":"#f2c418","lime":"#a3c614","green":"#22c55e","emerald":"#0da271","mint":"#7fe3c0",
+  "brown":"#7c4a21","beige":"#e3d3ae","cream":"#f6ead2","peach":"#ffb38a","tan":"#c9a877",
+  "ivory":"#f7f2e4","khaki":"#b8a86b","bronze":"#a87b3f","copper":"#b87333"
+};
+const COLOR_WORDS=Object.keys(NAMED_COLORS).sort((a,b)=>b.length-a.length);
+
+/* =====================================================================
+   Fonts — static TTF builds (@expo-google-fonts via jsDelivr, CORS-open).
+   The embedded catalogue index (1,961 Google Fonts families) makes every
+   family searchable and loadable by name. fonts.google.com/metadata and
+   gwfh are CORS-blocked in real browsers and are deliberately NOT used.
+   ===================================================================== */
+const FONT_CDN="https://cdn.jsdelivr.net/npm/@expo-google-fonts/";
+const WEIGHT_FILE_NAMES={100:"Thin",200:"ExtraLight",300:"Light",400:"Regular",500:"Medium",600:"SemiBold",700:"Bold",800:"ExtraBold",900:"Black"};
+const dynFonts={};
+const fontBufCache={};
+const fontFaceDone={};
+function slugOf(name){return name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")}
+function dynDefFor(name,weights){
+  const id="dyn-"+slugOf(name);
+  if(dynFonts[id])return dynFonts[id];
+  const flat=name.replace(/[^A-Za-z0-9]/g,"");
+  const wmap={};
+  (weights&&weights.length?weights:[400]).forEach(w=>{wmap[w]=flat+"_"+w+(WEIGHT_FILE_NAMES[w]||"Regular")+".ttf"});
+  dynFonts[id]={id,name,pkg:slugOf(name)+"@0.2.3",weights:wmap,dyn:true};
+  return dynFonts[id];
+}
+function fontEntry(name){
+  const list=(typeof GFONT_INDEX!=="undefined"?GFONT_INDEX:[]);
+  for(const e of list){const i=e.lastIndexOf(":");if(e.slice(0,i).toLowerCase()===String(name||"").toLowerCase())return{name:e.slice(0,i),weights:e.slice(i+1).split("").map(d=>(+d)*100)}}
+  return null;
+}
+async function fetchFontBuffer(name,weight){
+  const entry=fontEntry(name);
+  const def=dynDefFor(entry?entry.name:name,entry?entry.weights:[400]);
+  const key=def.id+"|"+weight;
+  if(fontBufCache[key])return fontBufCache[key];
+  let file=def.weights[weight];
+  if(!file){
+    const nums=Object.keys(def.weights).map(Number).sort((a,b)=>Math.abs(a-weight)-Math.abs(b-weight));
+    file=def.weights[nums[0]];
+  }
+  let res=await fetch(FONT_CDN+def.pkg+"/"+file);
+  if(!res.ok&&/@0\.2\.3/.test(def.pkg)){
+    def.pkg=def.pkg.replace("@0.2.3","@0.2.0");
+    res=await fetch(FONT_CDN+def.pkg+"/"+file);
+  }
+  if(!res.ok)throw new Error("Font \u201C"+def.name+"\u201D could not be downloaded ("+res.status+"). It was NOT swapped for another font — pick a different family or upload its .ttf/.otf file.");
+  const buf=await res.arrayBuffer();
+  fontBufCache[key]=buf;
+  return buf;
+}
+/* Load a family (400 + 700 where available) into document fonts so the
+   stage and the PNG renders use the real glyphs. */
+async function ensureFontFace(name){
+  const key=slugOf(name);
+  if(fontFaceDone[key])return fontFaceDone[key];
+  fontFaceDone[key]=(async()=>{
+    const entry=fontEntry(name);
+    const weights=entry?entry.weights:[400];
+    const wanted=[400,700].filter(w=>weights.includes(w));
+    if(!wanted.length)wanted.push(weights[0]);
+    for(const w of wanted){
+      try{
+        const buf=await fetchFontBuffer(name,w);
+        const face=new FontFace(name,buf.slice(0),{weight:String(w)});
+        await face.load();
+        document.fonts.add(face);
+      }catch(e){ if(w===wanted[0])throw e; }
+    }
+  })();
+  return fontFaceDone[key];
+}
+function bufToB64(buf){
+  const bytes=new Uint8Array(buf);let bin="";
+  for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  return btoa(bin);
+}
+/* Embedded @font-face CSS for one slide render (used by PNG/PDF export,
+   where the SVG is rasterised as an image and document fonts do not apply). */
+async function embeddedFontCSS(fontNames){
+  let css="";
+  for(const name of fontNames){
+    const entry=fontEntry(name);
+    const weights=entry?entry.weights:[400];
+    const wanted=[400,700].filter(w=>weights.includes(w));
+    if(!wanted.length)wanted.push(weights[0]);
+    for(const w of wanted){
+      try{
+        const buf=await fetchFontBuffer(name,w);
+        css+="@font-face{font-family:'"+name.replace(/'/g,"")+"';font-weight:"+w+";src:url(data:font/ttf;base64,"+bufToB64(buf)+") format('truetype');}";
+      }catch(e){/* reported by ensureFontFace path; export continues with fallback stack */}
+    }
+  }
+  return css;
+}
+const GFONT_INDEX = ["ABeeZee:4","ADLaM Display:4","AR One Sans:4567","Abel:4","Abhaya Libre:45678","Aboreto:4","Abril Fatface:4","Abyssinica SIL:4","Aclonica:4","Acme:4","Actor:4","Adamina:4","Advent Pro:123456789","Afacad Flux:123456789","Afacad:4567","Agbalumo:4","Agdasima:47","Agrave Pro:1234567","Agu Display:4","Aguafina Script:4","Akatab:456789","Akaya Kanadaka:4","Akaya Telivigala:4","Akronim:4","Akshar:34567","Akt:123456789","Aladin:4","Alan Sans:3456789","Alata:4","Alatsi:4","Albert Sans:123456789","Aldrich:4","Alef:47","Alegreya SC:45789","Alegreya Sans SC:1345789","Alegreya Sans:1345789","Alegreya:456789","Aleo:123456789","Alex Brush:4","Alexandria:123456789","Alfa Slab One:4","Alice:4","Alien Block:4","Alike Angular:4","Alike:4","Alkalami:4","Alkatra:4567","Allan:47","Allerta Stencil:4","Allerta:4","Allison:4","Allkin:4","Allura:4","Almarai:3478","Almendra Display:4","Almendra SC:4","Almendra:47","Alumni Sans Collegiate One:4","Alumni Sans Inline One:4","Alumni Sans Pinstripe:4","Alumni Sans SC:123456789","Alumni Sans:123456789","Alyamama:3456789","Amarante:4","Amaranth:47","Amarna:1234567","Amatic SC:47","Amethysta:4","Amiko:467","Amiri Quran:4","Amiri:47","Amita:47","Anaheim:45678","Ancizar Sans:123456789","Ancizar Serif:3456789","Andada Pro:45678","Andika:47","Anek Bangla:12345678","Anek Devanagari:12345678","Anek Gujarati:12345678","Anek Gurmukhi:12345678","Anek Kannada:12345678","Anek Latin:12345678","Anek Malayalam:12345678","Anek Odia:12345678","Anek Tamil:12345678","Anek Telugu:12345678","Angkor:4","Annapurna SIL:47","Annie Use Your Telescope:4","Anonymous Pro:47","Anta:4","Antic Didone:4","Antic Slab:4","Antic:4","Anton SC:4","Anton:4","Antonio:1234567","Anuphan:1234567","Anybody:123456789","Aoboshi One:4","Arapey:4","Arbutus Slab:4","Arbutus:4","Architects Daughter:4","Archivo Black:4","Archivo Narrow:4567","Archivo:123456789","Are You Serious:4","Aref Ruqaa Ink:47","Aref Ruqaa:47","Arima:1234567","Arimo:4567","Arizonia:4","Armata:4","Arsenal SC:47","Arsenal:47","Artifika:4","Arvo:47","Arya:47","Asap Condensed:23456789","Asap Sharp:123456789","Asap:123456789","Asar:4","Asimovian:4","Asset:4","Assistant:2345678","Asta Sans:345678","Astloch:47","Asul:47","Athiti:234567","Atkinson Hyperlegible Mono:2345678","Atkinson Hyperlegible Next:2345678","Atkinson Hyperlegible:47","Atma:34567","Atomic Age:4","Aubrey:4","Audiowide:4","Autour One:4","Average Sans:4","Average:4","Averia Gruesa Libre:4","Averia Libre:347","Averia Sans Libre:347","Averia Serif Libre:347","Azeret Mono:123456789","B612 Mono:47","B612:47","BBH Bartle:4","BBH Bogle:4","BBH Hegarty:4","BIZ UDGothic:47","BIZ UDMincho:47","BIZ UDPGothic:47","BIZ UDPMincho:47","BJCree:4567","Babylonica:4","Bacasime Antique:4","Bad Script:4","Badeen Display:4","Bagel Fat One:4","Bahiana:4","Bahianita:4","Bai Jamjuree:234567","Bakbak One:4","Ballet:4","Baloo 2:45678","Baloo Bhai 2:45678","Baloo Bhaijaan 2:45678","Baloo Bhaina 2:45678","Baloo Chettan 2:45678","Baloo Da 2:45678","Baloo Paaji 2:45678","Baloo Tamma 2:45678","Baloo Tammudu 2:45678","Baloo Thambi 2:45678","Balsamiq Sans:47","Balthazar:4","Bangers:4","Barlow Condensed:123456789","Barlow Semi Condensed:123456789","Barlow:123456789","Barriecito:4","Barrio:4","Basic:4","Baskervville SC:4567","Baskervville:4567","Battambang:13479","Baumans:4","Bayon:4","Be Vietnam Pro:123456789","Beau Rivage:4","Bebas Neue:4","Beiruti:23456789","Belanosima:467","Belgrano:4","Bellefair:4","Belleza:4","Bellota Text:347","Bellota:347","BenchNine:347","Benne:4","Bentham:4","Berkshire Swash:4","Besley:456789","Betania Patmos GDL:4","Betania Patmos In GDL:4","Betania Patmos In:4","Betania Patmos:4","Beth Ellen:4","Bevan:4","BhuTuka Expanded One:4","Big Shoulders Inline:123456789","Big Shoulders Stencil:123456789","Big Shoulders:123456789","Bigelow Rules:4","Bigshot One:4","Bilbo Swash Caps:4","Bilbo:4","BioRhyme Expanded:23478","BioRhyme:2345678","Birthstone Bounce:45","Birthstone:4","Biryani:2346789","Bitcount Grid Double Ink:123456789","Bitcount Grid Double:123456789","Bitcount Grid Single Ink:123456789","Bitcount Grid Single:123456789","Bitcount Ink:123456789","Bitcount Prop Double Ink:123456789","Bitcount Prop Double:123456789","Bitcount Prop Single Ink:123456789","Bitcount Prop Single:123456789","Bitcount Single Ink:123456789","Bitcount Single:123456789","Bitcount:123456789","Bitter:123456789","Black And White Picture:4","Black Han Sans:4","Black Ops One:4","Blaka Hollow:4","Blaka Ink:4","Blaka:4","Blinker:12346789","Bodoni Moda SC:456789","Bodoni Moda:456789","Bokor:4","Boldonse:4","Bona Nova SC:47","Bona Nova:47","Bonbon:4","Bonheur Royale:4","Boogaloo:4","Borel:4","Bowlby One SC:4","Bowlby One:4","Bpmf Huninn:4","Bpmf Iansui:4","Bpmf Zihi Kai Std:4","Braah One:4","Brawler:47","Bree Serif:4","Bricolage Grotesque:2345678","Bruno Ace SC:4","Bruno Ace:4","Brygada 1918:4567","Bubblegum Sans:4","Bubbler One:4","Buda:3","Buenard:4567","Bungee Hairline:4","Bungee Inline:4","Bungee Outline:4","Bungee Shade:4","Bungee Spice:4","Bungee Tint:4","Bungee:4","Butcherman:4","Butterfly Kids:4","Bytesized:4","Caacupe One:4","Cabin Condensed:4567","Cabin Sketch:47","Cabin:4567","Cactus Classical Serif:4","Caesar Dressing:4","Cagliostro:4","Cairo Play:23456789","Cairo:23456789","Cal Sans:4","Caladea:47","Calistoga:4","Calligraffitti:4","Cambay:47","Cambo:4","Candal:4","Cantarell:47","Cantata One:4","Cantora One:4","Caprasimo:4","Capriola:4","Caramel:4","Carattere:4","Cardo:47","Carlito:47","Carme:4","Carrois Gothic SC:4","Carrois Gothic:4","Carter One:4","Cascadia Code:234567","Cascadia Mono:234567","Castoro Titling:4","Castoro:4567","Catamaran:123456789","Caudex:47","Cause:123456789","Caveat Brush:4","Caveat:4567","Cedarville Cursive:4","Ceviche One:4","Chakra Petch:34567","Changa One:4","Changa:2345678","Chango:4","Charis SIL:47","Charm:47","Charmonman:47","Chathura:13478","Chau Philomene One:4","Chela One:4","Chelsea Market:4","Chenla:4","Cherish:4","Cherry Bomb One:4","Cherry Cream Soda:4","Cherry Swash:47","Chewy:4","Chicle:4","Chilanka:4","Chiron GoRound TC:23456789","Chiron Hei HK:23456789","Chiron Sung HK:23456789","Chivo Mono:123456789","Chivo:123456789","Chocolate Classical Sans:4","Chokokutai:4","Chonburi:4","Cinzel Decorative:479","Cinzel:456789","Clarity City:123456789","Clicker Script:4","Climate Crisis:4","Coda:48","Codystar:34","Coiny:4","Combo:4","Comfortaa:34567","Comforter Brush:4","Comforter:4","Comic Neue:347","Comic Relief:47","Coming Soon:4","Comme:123456789","Commissioner:123456789","Concert One:4","Condiment:4","Content:47","Contrail One:4","Convergence:4","Cookie:4","Copse:4","Coral Pixels:4","Corben:47","Corinthia:47","Cormorant Garamond:34567","Cormorant Infant:34567","Cormorant SC:34567","Cormorant Unicase:34567","Cormorant Upright:34567","Cormorant:34567","Cossette Texte:47","Cossette Titre:47","Courgette:4","Courier Prime:47","Cousine:47","Coustard:49","Covered By Your Grace:4","Crafty Girls:4","Creepster:4","Crete Round:4","Crimson Pro:23456789","Crimson Text:467","Croissant One:4","Crushed:4","Cuprum:4567","Cute Font:4","Cutive Mono:4","Cutive:4","DM Mono:345","DM Sans:123456789","DM Serif Display:4","DM Serif Text:4","Dai Banna SIL:34567","Damion:4","Dancing Script:4567","Danfo:4","Dangrek:4","Darker Grotesque:3456789","Darumadrop One:4","Datatype:123456789","David Libre:457","Dawning of a New Day:4","Days One:4","Dekko:4","Dela Gothic One:4","Delicious Handrawn:4","Delius Swash Caps:4","Delius Unicase:47","Delius:4","Della Respira:4","Denk One:4","Devonshire:4","Dhurjati:4","Didact Gothic:4","Diphylleia:4","Diplomata SC:4","Diplomata:4","Do Hyeon:4","Dokdo:4","Domine:4567","Donegal One:4","Dongle:347","Doppio One:4","Dorsa:4","Dosis:2345678","DotGothic16:4","Doto:123456789","Dr Sugiyama:4","Duru Sans:4","DynaPuff:4567","Dynalight:4","EB Garamond:45678","Eagle Lake:4","East Sea Dokdo:4","Eater:4","Economica:47","Eczar:45678","Edu AU VIC WA NT Arrows:4567","Edu AU VIC WA NT Dots:4567","Edu AU VIC WA NT Guides:4567","Edu AU VIC WA NT Hand:4567","Edu AU VIC WA NT Pre:4567","Edu NSW ACT Cursive:4567","Edu NSW ACT Foundation:4567","Edu NSW ACT Hand Pre:4567","Edu QLD Beginner:4567","Edu QLD Hand:4567","Edu SA Beginner:4567","Edu SA Hand:4567","Edu TAS Beginner:4567","Edu VIC WA NT Beginner:4567","Edu VIC WA NT Hand Pre:4567","Edu VIC WA NT Hand:4567","El Messiri:4567","Electrolize:4","Elms Sans:123456789","Elsie Swash Caps:49","Elsie:49","Emblema One:4","Emilys Candy:4","Encode Sans Condensed:123456789","Encode Sans Expanded:123456789","Encode Sans SC:123456789","Encode Sans Semi Condensed:123456789","Encode Sans Semi Expanded:123456789","Encode Sans:123456789","Engagement:4","Englebert:4","Enriqueta:4567","Ephesis:4","Epilogue:123456789","Epunda Sans:3456789","Epunda Slab:3456789","Erica One:4","Esteban:4","Estedad:123456789","Estonia:4","Euphoria Script:4","Ewert:4","Exile:4","Exo 2:123456789","Exo:123456789","Expletus Sans:4567","Explora:4","Faculty Glyphic:4","Fahkwang:234567","Familjen Grotesk:4567","Fanwood Text:4","Farro:3457","Farsan:4","Fascinate Inline:4","Fascinate:4","Faster One:4","Fasthand:4","Fauna One:4","Faustina:345678","Federant:4","Federo:4","Felipa:4","Fenix:4","Festive:4","Figtree:3456789","Finger Paint:4","Finlandica Headline:123456789","Finlandica Text:123456789","Fira Code:34567","Fira Mono:457","Fira Sans Condensed:123456789","Fira Sans Extra Condensed:123456789","Fira Sans:123456789","Firjar:12345678","Fjalla One:4","Fjord One:4","Flamenco:34","Flavors:4","Fleur De Leah:4","Flow Block:4","Flow Circular:4","Flow Rounded:4","Foldit:123456789","Fondamento:4","Fontdiner Swanky:4","Forum:4","Fragment Mono:4","Francois One:4","Frank Ruhl Libre:3456789","Fraunces:123456789","Freckle Face:4","Fredericka the Great:4","Fredoka:34567","Freehand:4","Freeman:4","Fresca:4","Frijole:4","Fruktur:4","Fugaz One:4","Fuggles:4","Funnel Display:345678","Funnel Sans:345678","Fustat:2345678","Fuzzy Bubbles:47","GFS Didot:4","GFS Neohellenic:47","Ga Maamli:4","Gabarito:456789","Gabriela:4","Gaegu:347","Gafata:4","Gajraj One:4","Galada:4","Galdeano:4","Galindo:4","Gamja Flower:4","Gantari:123456789","Gasoek One:4","Gayathri:147","Geist Mono:123456789","Geist Pixel:4","Geist:123456789","Gelasio:4567","Gemunu Libre:2345678","Genos:123456789","Gentium Book Plus:47","Gentium Plus:47","Geo:4","Geologica:123456789","Geom:3456789","Geomini:2345678","Georama:123456789","Geostar Fill:4","Geostar:4","Germania One:4","Gideon Roman:4","Gidole:4","Gidugu:4","Gilda Display:4","Girassol:4","Give You Glory:4","Glass Antiqua:4","Glegoo:47","Gloock:4","Gloria Hallelujah:4","Glory:12345678","Gluten:123456789","Goblin One:4","Gochi Hand:4","Goldman:47","Golos Text:456789","Google Sans Code:345678","Google Sans Flex:123456789","Google Sans:4567","Gorditas:47","Gothic A1:123456789","Gotu:4","Goudy Bookletter 1911:4","Gowun Batang:47","Gowun Dodum:4","Graduate:4","Grand Hotel:4","Grandiflora One:4","Grandstander:123456789","Grape Nuts:4","Gravitas One:4","Great Vibes:4","Grechen Fuemen:4","Grenze Gotisch:123456789","Grenze:123456789","Grey Qo:4","Griffy:4","Gruppo:4","Gudea:47","Gugi:4","Gulzar:4","Gupter:457","Gurajada:4","Gveret Levin:4","Gwendolyn:47","Habibi:4","Hachi Maru Pop:4","Hahmlet:123456789","Halant:34567","Hammersmith One:4","Hanalei Fill:4","Hanalei:4","Handjet:123456789","Handlee:4","Hanken Grotesk:123456789","Hanuman:123456789","Happy Monkey:4","Harmattan:4567","Headland One:4","Hedvig Letters Sans:4","Hedvig Letters Serif:4","Heebo:123456789","Henny Penny:4","Hepta Slab:123456789","Herr Von Muellerhoff:4","Hi Melody:4","Hibur Mono:4","Hina Mincho:4","Hind Guntur:34567","Hind Madurai:34567","Hind Mysuru:34567","Hind Siliguri:34567","Hind Vadodara:34567","Hind:34567","Holtwood One SC:4","Homemade Apple:4","Homenaje:4","Honk:4","Host Grotesk:345678","Hubballi:4","Hubot Sans:23456789","Huninn:4","Hurricane:4","IBM Plex Mono:1234567","IBM Plex Sans Arabic:1234567","IBM Plex Sans Condensed:1234567","IBM Plex Sans Devanagari:1234567","IBM Plex Sans Hebrew:1234567","IBM Plex Sans JP:1234567","IBM Plex Sans KR:1234567","IBM Plex Sans Thai Looped:1234567","IBM Plex Sans Thai:1234567","IBM Plex Sans:1234567","IBM Plex Serif:1234567","IM Fell DW Pica SC:4","IM Fell DW Pica:4","IM Fell Double Pica SC:4","IM Fell Double Pica:4","IM Fell English SC:4","IM Fell English:4","IM Fell French Canon SC:4","IM Fell French Canon:4","IM Fell Great Primer SC:4","IM Fell Great Primer:4","Iansui:4","Ibarra Real Nova:4567","Iceberg:4","Iceland:4","Idiqlat:234","Imbue:123456789","Imperial Script:4","Imprima:4","Inclusive Sans:34567","Inconsolata:23456789","Inder:4","Indie Flower:4","Ingrid Darling:4","Inika:47","Inknut Antiqua:3456789","Inria Sans:347","Inria Serif:347","Inspiration:4","Instrument Sans:4567","Instrument Serif:4","Intel One Mono:34567","Inter Tight:123456789","Inter:123456789","Iosevka Charon Mono:3457","Iosevka Charon:3457","Irish Grover:4","Island Moments:4","Isometra:4","Istok Web:47","Italiana:4","Italianno:4","Itim:4","Jacquard 12 Charted:4","Jacquard 12:4","Jacquard 24 Charted:4","Jacquard 24:4","Jacquarda Bastarda 9 Charted:4","Jacquarda Bastarda 9:4","Jacques Francois Shadow:4","Jacques Francois:4","Jaini Purva:4","Jaini:4","Jaldi:47","Jaro:4","Jersey 10 Charted:4","Jersey 10:4","Jersey 15 Charted:4","Jersey 15:4","Jersey 20 Charted:4","Jersey 20:4","Jersey 25 Charted:4","Jersey 25:4","JetBrains Mono:12345678","Jim Nightshade:4","Joan:4","Jockey One:4","Jolly Lodger:4","Jomhuria:4","Jomolhari:4","Josefin Sans:1234567","Josefin Slab:1234567","Jost:123456789","Joti One:4","Jua:4","Judson:47","Julee:4","Julius Sans One:4","Junge:4","Jura:34567","Just Another Hand:4","Just Me Again Down Here:4","K2D:12345678","Kablammo:4","Kadwa:47","Kaisei Decol:457","Kaisei HarunoUmi:457","Kaisei Opti:457","Kaisei Tokumin:4578","Kalam:347","Kalnia Glaze:1234567","Kalnia:1234567","Kameron:4567","Kanchenjunga:4567","Kanit:123456789","Kantumruy Pro:1234567","Kapakana:34","Karantina:347","Karla Tamil Inclined:47","Karla Tamil Upright:47","Karla:2345678","Karma:34567","Katibeh:4","Kaushan Script:4","Kavivanar:4","Kavoon:4","Kay Pho Du:4567","Kdam Thmor Pro:4","Keania One:4","Kedebideri:456789","Kelly Slab:4","Kenia:4","Khand:34567","Khmer:4","Khula:34678","Kings:4","Kirang Haerang:4","Kite One:4","Kiwi Maru:345","Klee One:46","Knewave:4","KoHo:234567","Kodchasan:234567","Kode Mono:4567","Koh Santepheap:13479","Kolker Brush:4","Konkhmer Sleokchher:4","Kosugi Maru:4","Kosugi:4","Kotta One:4","Koulen:4","Kranky:4","Kreon:34567","Kripa:123456789","Kristi:4","Krona One:4","Krub:234567","Kufam:456789","Kulim Park:23467","Kumar One Outline:4","Kumar One:4","Kumbh Sans:123456789","Kurale:4","LINE Seed JP:1478","LXGW Marker Gothic:4","LXGW WenKai Mono TC:347","LXGW WenKai TC:347","La Belle Aurore:4","Labrada:123456789","Lacquer:4","Laila:34567","Lakki Reddy:4","Lalezar:4","Lancelot:4","Langar:4","Lateef:2345678","Lato:13479","Lavishly Yours:4","League Gothic:4","League Script:4","League Spartan:123456789","Leckerli One:4","Ledger:4","Lekton:47","Lemon:4","Lemonada:34567","Lexend Deca:123456789","Lexend Exa:123456789","Lexend Giga:123456789","Lexend Mega:123456789","Lexend Peta:123456789","Lexend Tera:123456789","Lexend Zetta:123456789","Lexend:123456789","Libertinus Keyboard:4","Libertinus Math:4","Libertinus Mono:4","Libertinus Sans:47","Libertinus Serif Display:4","Libertinus Serif:467","Libre Barcode 128 Text:4","Libre Barcode 128:4","Libre Barcode 39 Extended Text:4","Libre Barcode 39 Extended:4","Libre Barcode 39 Text:4","Libre Barcode 39:4","Libre Barcode EAN13 Text:4","Libre Baskerville:4567","Libre Bodoni:4567","Libre Caslon Condensed:4567","Libre Caslon Display:4","Libre Caslon Text:47","Libre Franklin:123456789","Licorice:4","Life Savers:478","Lilex:1234567","Lilita One:4","Lily Script One:4","Limelight:4","Linden Hill:4","Linefont:123456789","Lisu Bosa:23456789","Liter:4","Literata:23456789","Liu Jian Mao Cao:4","Livvic:12345679","Lobster Two:47","Lobster:4","Londrina Outline:4","Londrina Shadow:4","Londrina Sketch:4","Londrina Solid:1349","Long Cang:4","Lora:4567","Love Light:4","Love Ya Like A Sister:4","Loved by the King:4","Lovers Quarrel:4","Luckiest Guy:4","Lugrasimo:4","Lumanosimo:4","Lunasima:47","Lusitana:47","Lustria:4","Luxurious Roman:4","Luxurious Script:4","M PLUS 1 Code:1234567","M PLUS 1:123456789","M PLUS 1p:1345789","M PLUS 2:123456789","M PLUS Code Latin:1234567","M PLUS Rounded 1c:1345789","M PLUS U:123456789","Ma Shan Zheng:4","Macondo Swash Caps:4","Macondo:4","Mada:23456789","Madimi One:4","Magra:47","Maiden Orange:4","Maitree:234567","Major Mono Display:4","Mako:4","Mali:234567","Mallanna:4","Maname:4","Mandali:4","Manjari:147","Manrope:2345678","Mansalva:4","Manuale:345678","Manufacturing Consent:4","Marcellus SC:4","Marcellus:4","Marck Script:4","Margarine:4","Marhey:34567","Markazi Text:4567","Marko One:4","Marmelad:4","Martel Sans:2346789","Martel:2346789","Martian Mono:12345678","Marvel:47","Matangi:3456789","Mate SC:4","Mate:4","Matemasie:4","Maven Pro:456789","McLaren:4","Mea Culpa:4","Meddon:4","MedievalSharp:4","Medula One:4","Meera Inimai:4","Megrim:4","Meie Script:4","Menbere:1234567","Meow Script:4","Merienda:3456789","Merriweather Sans:345678","Merriweather:3456789","Metal Mania:4","Metal:4","Metamorphous:4","Metrophobic:4","Michroma:4","Micro 5 Charted:4","Micro 5:4","Milonga:4","Miltonian Tattoo:4","Miltonian:4","Mina:47","Mingzat:4","Miniver:4","Miranda Sans:4567","Miriam Libre:4567","Mirza:4567","Miss Fajardose:4","Mitr:234567","Mochiy Pop One:4","Mochiy Pop P One:4","Modak:4","Modern Antiqua:4","Moderustic:345678","Mogra:4","Mohave:34567","Moirai One:4","Molengo:4","Molle:4","Momo Signature:4","Momo Trust Display:4","Momo Trust Sans:2345678","Mona Sans:23456789","Monda:4567","Monofett:4","Monomakh:4","Monomaniac One:4","Monoton:4","Monsieur La Doulaise:4","Montaga:4","Montagu Slab:1234567","MonteCarlo:4","Montenegrin Gothic One:4","Montez:4","Montserrat Alternates:123456789","Montserrat Underline:123456789","Montserrat:123456789","Moo Lah Lah:4","Mooli:4","Moon Dance:4","Moul:4","Moulpali:4","Mountains of Christmas:47","Mouse Memoirs:4","Mozilla Headline:234567","Mozilla Text:234567","Mr Bedfort:4","Mr Dafoe:4","Mr De Haviland:4","Mrs Saint Delafield:4","Mrs Sheppards:4","Ms Madi:4","Mukta Mahee:2345678","Mukta Malar:2345678","Mukta Vaani:2345678","Mukta:2345678","Mulish:23456789","Murecho:123456789","MuseoModerno:123456789","My Soul:4","Mynerve:4","Mystery Quest:4","NTR:4","Nabla:4","Namdhinggo:45678","Nanum Brush Script:4","Nanum Gothic Coding:47","Nanum Gothic:478","Nanum Myeongjo:478","Nanum Pen Script:4","Narnoor:45678","Nata Sans:123456789","National Park:2345678","Neonderthaw:4","Nerko One:4","Neucha:4","Neuton:23478","New Amsterdam:4","New Rocker:4","New Tegomin:4","News Cycle:47","Newsreader:2345678","Niconne:4","Niramit:234567","Nixie One:4","Nobile:457","Nokora:123456789","Norican:4","Nosifer:4","Notable:4","Nothing You Could Do:4","Noticia Text:47","Noto Color Emoji:4","Noto Emoji:34567","Noto Kufi Arabic:123456789","Noto Music:4","Noto Naskh Arabic:4567","Noto Nastaliq Urdu:4567","Noto Rashi Hebrew:123456789","Noto Sans Adlam Unjoined:4567","Noto Sans Adlam:4567","Noto Sans Anatolian Hieroglyphs:4","Noto Sans Arabic:123456789","Noto Sans Armenian:123456789","Noto Sans Avestan:4","Noto Sans Balinese:4567","Noto Sans Bamum:4567","Noto Sans Bassa Vah:4567","Noto Sans Batak:4","Noto Sans Bengali:123456789","Noto Sans Bhaiksuki:4","Noto Sans Brahmi:4","Noto Sans Buginese:4","Noto Sans Buhid:4","Noto Sans Canadian Aboriginal:123456789","Noto Sans Carian:4","Noto Sans Caucasian Albanian:4","Noto Sans Chakma:4","Noto Sans Cham:123456789","Noto Sans Cherokee:123456789","Noto Sans Chorasmian:4","Noto Sans Coptic:4","Noto Sans Cuneiform:4","Noto Sans Cypriot:4","Noto Sans Cypro Minoan:4","Noto Sans Deseret:4","Noto Sans Devanagari:123456789","Noto Sans Display:123456789","Noto Sans Duployan:47","Noto Sans Egyptian Hieroglyphs:4","Noto Sans Elbasan:4","Noto Sans Elymaic:4","Noto Sans Ethiopic:123456789","Noto Sans Georgian:123456789","Noto Sans Glagolitic:4","Noto Sans Gothic:4","Noto Sans Grantha:4","Noto Sans Gujarati:123456789","Noto Sans Gunjala Gondi:4567","Noto Sans Gurmukhi:123456789","Noto Sans HK:123456789","Noto Sans Hanifi Rohingya:4567","Noto Sans Hanunoo:4","Noto Sans Hatran:4","Noto Sans Hebrew:123456789","Noto Sans Imperial Aramaic:4","Noto Sans Indic Siyaq Numbers:4","Noto Sans Inscriptional Pahlavi:4","Noto Sans Inscriptional Parthian:4","Noto Sans JP:123456789","Noto Sans Javanese:4567","Noto Sans KR:123456789","Noto Sans Kaithi:4","Noto Sans Kannada:123456789","Noto Sans Kawi:4567","Noto Sans Kayah Li:4567","Noto Sans Kharoshthi:4","Noto Sans Khmer:123456789","Noto Sans Khojki:4","Noto Sans Khudawadi:4","Noto Sans Lao Looped:123456789","Noto Sans Lao:123456789","Noto Sans Lepcha:4","Noto Sans Limbu:4","Noto Sans Linear A:4","Noto Sans Linear B:4","Noto Sans Lisu:4567","Noto Sans Lycian:4","Noto Sans Lydian:4","Noto Sans Mahajani:4","Noto Sans Malayalam:123456789","Noto Sans Mandaic:4","Noto Sans Manichaean:4","Noto Sans Marchen:4","Noto Sans Masaram Gondi:4","Noto Sans Math:4","Noto Sans Mayan Numerals:4","Noto Sans Medefaidrin:4567","Noto Sans Meetei Mayek:123456789","Noto Sans Mende Kikakui:4","Noto Sans Meroitic:4","Noto Sans Miao:4","Noto Sans Modi:4","Noto Sans Mongolian:4","Noto Sans Mono:123456789","Noto Sans Mro:4","Noto Sans Multani:4","Noto Sans Myanmar:123456789","Noto Sans NKo Unjoined:4567","Noto Sans NKo:4","Noto Sans Nabataean:4","Noto Sans Nag Mundari:4567","Noto Sans Nandinagari:4","Noto Sans New Tai Lue:4567","Noto Sans Newa:4","Noto Sans Nushu:4","Noto Sans Ogham:4","Noto Sans Ol Chiki:4567","Noto Sans Old Hungarian:4","Noto Sans Old Italic:4","Noto Sans Old North Arabian:4","Noto Sans Old Permic:4","Noto Sans Old Persian:4","Noto Sans Old Sogdian:4","Noto Sans Old South Arabian:4","Noto Sans Old Turkic:4","Noto Sans Oriya:123456789","Noto Sans Osage:4","Noto Sans Osmanya:4","Noto Sans Pahawh Hmong:4","Noto Sans Palmyrene:4","Noto Sans Pau Cin Hau:4","Noto Sans PhagsPa:4","Noto Sans Phoenician:4","Noto Sans Psalter Pahlavi:4","Noto Sans Rejang:4","Noto Sans Runic:4","Noto Sans SC:123456789","Noto Sans Samaritan:4","Noto Sans Saurashtra:4","Noto Sans Sharada:4","Noto Sans Shavian:4","Noto Sans Siddham:4","Noto Sans SignWriting:4","Noto Sans Sinhala:123456789","Noto Sans Sogdian:4","Noto Sans Sora Sompeng:4567","Noto Sans Soyombo:4","Noto Sans Sundanese:4567","Noto Sans Sunuwar:4","Noto Sans Syloti Nagri:4","Noto Sans Symbols 2:4","Noto Sans Symbols:123456789","Noto Sans Syriac Eastern:123456789","Noto Sans Syriac Western:123456789","Noto Sans Syriac:123456789","Noto Sans TC:123456789","Noto Sans Tagalog:4","Noto Sans Tagbanwa:4","Noto Sans Tai Le:4","Noto Sans Tai Tham:4567","Noto Sans Tai Viet:4","Noto Sans Takri:4","Noto Sans Tamil Supplement:4","Noto Sans Tamil:123456789","Noto Sans Tangsa:4567","Noto Sans Telugu:123456789","Noto Sans Thaana:123456789","Noto Sans Thai Looped:123456789","Noto Sans Thai:123456789","Noto Sans Tifinagh:4","Noto Sans Tirhuta:4","Noto Sans Ugaritic:4","Noto Sans Vai:4","Noto Sans Vithkuqi:4567","Noto Sans Wancho:4","Noto Sans Warang Citi:4","Noto Sans Yi:4","Noto Sans Zanabazar Square:4","Noto Sans:123456789","Noto Serif Ahom:4","Noto Serif Armenian:123456789","Noto Serif Balinese:4","Noto Serif Bengali:123456789","Noto Serif Devanagari:123456789","Noto Serif Display:123456789","Noto Serif Dives Akuru:4","Noto Serif Dogra:4","Noto Serif Ethiopic:123456789","Noto Serif Georgian:123456789","Noto Serif Grantha:4","Noto Serif Gujarati:123456789","Noto Serif Gurmukhi:123456789","Noto Serif HK:23456789","Noto Serif Hebrew:123456789","Noto Serif Hentaigana:23456789","Noto Serif JP:23456789","Noto Serif KR:23456789","Noto Serif Kannada:123456789","Noto Serif Khitan Small Script:4","Noto Serif Khmer:123456789","Noto Serif Khojki:4567","Noto Serif Lao:123456789","Noto Serif Makasar:4","Noto Serif Malayalam:123456789","Noto Serif Myanmar:123456789","Noto Serif NP Hmong:4567","Noto Serif Old Uyghur:4","Noto Serif Oriya:4567","Noto Serif Ottoman Siyaq:4","Noto Serif SC:23456789","Noto Serif Sinhala:123456789","Noto Serif TC:23456789","Noto Serif Tamil:123456789","Noto Serif Tangut:4","Noto Serif Telugu:123456789","Noto Serif Thai:123456789","Noto Serif Tibetan:123456789","Noto Serif Todhri:4","Noto Serif Toto:4567","Noto Serif Vithkuqi:4567","Noto Serif Yezidi:4567","Noto Serif:123456789","Noto Traditional Nushu:34567","Noto Znamenny Musical Notation:4","Nova Cut:4","Nova Flat:4","Nova Mono:4","Nova Oval:4","Nova Round:4","Nova Script:4","Nova Slim:4","Nova Square:4","Numans:4","Nunito Sans:23456789","Nunito:23456789","Nuosu SIL:4","Odibee Sans:4","Odor Mean Chey:4","Offside:4","Oi:4","Ojuju:2345678","Old Standard TT:47","Oldenburg:4","Ole:4","Oleo Script Swash Caps:47","Oleo Script:47","Onest:123456789","Oooh Baby:4","Open Sans:345678","Oranienbaum:4","Orbit:4","Orbitron:456789","Oregano:4","Orelega One:4","Orienta:4","Original Surfer:4","Oswald:234567","Outfit:123456789","Over the Rainbow:4","Overlock SC:4","Overlock:479","Overpass Mono:34567","Overpass:123456789","Ovo:4","Oxanium:2345678","Oxygen Mono:4","Oxygen:347","PT Mono:4","PT Sans Caption:47","PT Sans Narrow:47","PT Sans:47","PT Serif Caption:4","PT Serif:47","Pacifico:4","Padauk:47","Padyakke Expanded One:4","Palanquin Dark:4567","Palanquin:1234567","Palette Mosaic:4","Pangolin:4","Paprika:4","Parastoo:4567","Parisienne:4","Parkinsans:345678","Passero One:4","Passion One:479","Passions Conflict:4","Pathway Extreme:123456789","Pathway Gothic One:4","Patrick Hand SC:4","Patrick Hand:4","Pattaya:4","Patua One:4","Pavanam:4","Paytone One:4","Peddana:4","Peralta:4","Permanent Marker:4","Petemoss:4","Petit Formal Script:4","Petrona:123456789","Phetsarath:47","Philosopher:47","Phudu:3456789","Piazzolla:123456789","Piedra:4","Pinyon Script:4","Pirata One:4","Pixelify Sans:4567","Plaster:4","Platypi:345678","Play:47","Playball:4","Playfair Display SC:479","Playfair Display:456789","Playfair:3456789","Playpen Sans Arabic:12345678","Playpen Sans Deva:12345678","Playpen Sans Hebrew:12345678","Playpen Sans Thai:12345678","Playpen Sans:12345678","Playwrite AR Guides:4","Playwrite AR:1234","Playwrite AT Guides:4","Playwrite AT:1234","Playwrite AU NSW Guides:4","Playwrite AU NSW:1234","Playwrite AU QLD Guides:4","Playwrite AU QLD:1234","Playwrite AU SA Guides:4","Playwrite AU SA:1234","Playwrite AU TAS Guides:4","Playwrite AU TAS:1234","Playwrite AU VIC Guides:4","Playwrite AU VIC:1234","Playwrite BE VLG Guides:4","Playwrite BE VLG:1234","Playwrite BE WAL Guides:4","Playwrite BE WAL:1234","Playwrite BR Guides:4","Playwrite BR:1234","Playwrite CA Guides:4","Playwrite CA:1234","Playwrite CL Guides:4","Playwrite CL:1234","Playwrite CO Guides:4","Playwrite CO:1234","Playwrite CU Guides:4","Playwrite CU:1234","Playwrite CZ Guides:4","Playwrite CZ:1234","Playwrite DE Grund Guides:4","Playwrite DE Grund:1234","Playwrite DE LA Guides:4","Playwrite DE LA:1234","Playwrite DE SAS Guides:4","Playwrite DE SAS:1234","Playwrite DE VA Guides:4","Playwrite DE VA:1234","Playwrite DK Loopet Guides:4","Playwrite DK Loopet:1234","Playwrite DK Uloopet Guides:4","Playwrite DK Uloopet:1234","Playwrite ES Deco Guides:4","Playwrite ES Deco:1234","Playwrite ES Guides:4","Playwrite ES:1234","Playwrite FR Moderne Guides:4","Playwrite FR Moderne:1234","Playwrite FR Trad Guides:4","Playwrite FR Trad:1234","Playwrite GB J Guides:4","Playwrite GB J:1234","Playwrite GB S Guides:4","Playwrite GB S:1234","Playwrite HR Guides:4","Playwrite HR Lijeva Guides:4","Playwrite HR Lijeva:1234","Playwrite HR:1234","Playwrite HU Guides:4","Playwrite HU:1234","Playwrite ID Guides:4","Playwrite ID:1234","Playwrite IE Guides:4","Playwrite IE:1234","Playwrite IN Guides:4","Playwrite IN:1234","Playwrite IS Guides:4","Playwrite IS:1234","Playwrite IT Moderna Guides:4","Playwrite IT Moderna:1234","Playwrite IT Trad Guides:4","Playwrite IT Trad:1234","Playwrite MX Guides:4","Playwrite MX:1234","Playwrite NG Modern Guides:4","Playwrite NG Modern:1234","Playwrite NL Guides:4","Playwrite NL:1234","Playwrite NO Guides:4","Playwrite NO:1234","Playwrite NZ Basic Guides:4","Playwrite NZ Basic:1234","Playwrite NZ Guides:4","Playwrite NZ:1234","Playwrite PE Guides:4","Playwrite PE:1234","Playwrite PL Guides:4","Playwrite PL:1234","Playwrite PT Guides:4","Playwrite PT:1234","Playwrite RO Guides:4","Playwrite RO:1234","Playwrite SK Guides:4","Playwrite SK:1234","Playwrite TZ Guides:4","Playwrite TZ:1234","Playwrite US Modern Guides:4","Playwrite US Modern:1234","Playwrite US Trad Guides:4","Playwrite US Trad:1234","Playwrite VN Guides:4","Playwrite VN:1234","Playwrite ZA Guides:4","Playwrite ZA:1234","Pliant:123456789","Plus Jakarta Sans:2345678","Pochaevsk:4","Podkova:45678","Poetsen One:4","Poiret One:4","Poller One:4","Poltawski Nowy:4567","Poly:4","Pompiere:4","Ponnala:4","Ponomar:4","Pontano Sans:34567","Poor Story:4","Poppins:123456789","Port Lligat Sans:4","Port Lligat Slab:4","Potta One:4","Pragati Narrow:47","Praise:4","Prata:4","Preahvihear:4","Press Start 2P:4","Pridi:234567","Princess Sofia:4","Prociono:4","Prompt:123456789","Prosto One:4","Protest Guerrilla:4","Protest Revolution:4","Protest Riot:4","Protest Strike:4","Proza Libre:45678","Public Sans:123456789","Puppies Play:4","Puritan:47","Purple Purse:4","Qahiri:4","Quando:4","Quantico:47","Quattrocento Sans:47","Quattrocento:47","Questrial:4","Quicksand:34567","Quintessential:4","Qwigley:4","Qwitcher Grypen:47","REM:123456789","Racing Sans One:4","Radio Canada Big:4567","Radio Canada:34567","Radley:4","Rajdhani:34567","Rakkas:4","Raleway Dots:4","Raleway:123456789","Ramabhadra:4","Ramaraja:4","Rambla:47","Rammetto One:4","Rampart One:4","Ramsina:4","Ranchers:4","Rancho:4","Ranga:47","Rasa:34567","Rationale:4","Ravi Prakash:4","Readex Pro:234567","Recursive:3456789","Red Hat Display:3456789","Red Hat Mono:34567","Red Hat Text:34567","Red Rose:34567","Redacted Script:347","Redacted:4","Redaction 100:47","Redaction 10:47","Redaction 20:47","Redaction 35:47","Redaction 50:47","Redaction 70:47","Redaction:47","Reddit Mono:23456789","Reddit Sans Condensed:23456789","Reddit Sans:23456789","Redressed:4","Reem Kufi Fun:4567","Reem Kufi Ink:4","Reem Kufi:4567","Reenie Beanie:4","Reggae One:4","Rethink Sans:45678","Revalia:4","Rhodium Libre:4","Ribeye Marrow:4","Ribeye:4","Righteous:4","Risque:4","Road Rage:4","Roboto Condensed:123456789","Roboto Flex:123456789","Roboto Mono:1234567","Roboto Serif:123456789","Roboto Slab:123456789","Roboto:123456789","Rochester:4","Rock 3D:4","Rock Salt:4","RocknRoll One:4","Rokkitt:123456789","Romanesco:4","Ropa Sans:4","Rosario:34567","Rosarivo:4","Rouge Script:4","Rowdies:347","Rozha One:4","Rubik 80s Fade:4","Rubik Beastly:4","Rubik Broken Fax:4","Rubik Bubbles:4","Rubik Burned:4","Rubik Dirt:4","Rubik Distressed:4","Rubik Doodle Shadow:4","Rubik Doodle Triangles:4","Rubik Gemstones:4","Rubik Glitch Pop:4","Rubik Glitch:4","Rubik Iso:4","Rubik Lines:4","Rubik Maps:4","Rubik Marker Hatch:4","Rubik Maze:4","Rubik Microbe:4","Rubik Mono One:4","Rubik Moonrocks:4","Rubik Pixels:4","Rubik Puddles:4","Rubik Scribble:4","Rubik Spray Paint:4","Rubik Storm:4","Rubik Vinyl:4","Rubik Wet Paint:4","Rubik:3456789","Ruda:456789","Rufina:47","Ruge Boogie:4","Ruluko:4","Rum Raisin:4","Ruslan Display:4","Russo One:4","Ruthie:4","Ruwudu:4567","Rye:4","SN Pro:23456789","STIX Two Math:4","STIX Two Text:4567","SUSE Mono:12345678","SUSE:123456789","Sacramento:4","Sahitya:47","Sail:4","Saira Condensed:123456789","Saira Extra Condensed:123456789","Saira Semi Condensed:123456789","Saira Stencil:123456789","Saira:123456789","Salsa:4","Sanchez:4","Sancreek:4","Sankofa Display:4","Sansation:347","Sansita Swashed:3456789","Sansita:4789","Sarabun:12345678","Sarala:47","Sarina:4","Sarpanch:456789","Sassy Frass:4","Satisfy:4","Savate:23456789","Sawarabi Gothic:4","Sawarabi Mincho:4","Scada:47","Scheherazade New:4567","Schibsted Grotesk:456789","Schoolbell:4","Science Gothic:123456789","Scope One:4","Scoutie Sans:2345678","Seaweed Script:4","Secular One:4","Sedan SC:4","Sedan:4","Sedgwick Ave Display:4","Sedgwick Ave:4","Sekuya:4","Sen:45678","Send Flowers:4","Sevillana:4","Seymour One:4","Shadows Into Light Two:4","Shadows Into Light:4","Shafarik:4","Shalimar:4","Shantell Sans:345678","Shanti:4","Share Tech Mono:4","Share Tech:4","Share:47","Shippori Antique B1:4","Shippori Antique:4","Shippori Mincho B1:45678","Shippori Mincho:45678","Shizuru:4","Shojumaru:4","Short Stack:4","Shrikhand:4","Siemreap:4","Sigmar One:4","Sigmar:4","Signika Negative:34567","Signika:34567","Silkscreen:47","Simonetta:49","Single Day:4","Sintony:47","Sirin Stencil:4","Sirivennela:4","Six Caps:4","Sixtyfour Convergence:4","Sixtyfour:4","Skranji:47","Slabo 13px:4","Slabo 27px:4","Slackey:4","Slackside One:4","Smokum:4","Smooch Sans:123456789","Smooch:4","Smythe:4","Sniglet:48","Snippet:4","Snowburst One:4","Sofadi One:4","Sofia Sans Condensed:123456789","Sofia Sans Extra Condensed:123456789","Sofia Sans Semi Condensed:123456789","Sofia Sans:123456789","Sofia:4","Solitreo:4","Solway:34578","Sometype Mono:4567","Song Myung:4","Sono:2345678","Sonsie One:4","Sora:12345678","Sorts Mill Goudy:4","Sour Gummy:123456789","Source Code Pro:23456789","Source Sans 3:23456789","Source Serif 4:23456789","Space Grotesk:34567","Space Mono:47","Special Elite:4","Special Gothic Condensed One:4","Special Gothic Expanded One:4","Special Gothic:4567","Spectral SC:2345678","Spectral:2345678","Spicy Rice:4","Spinnaker:4","Spirax:4","Splash:4","Spline Sans Mono:34567","Spline Sans:34567","Squada One:4","Square Peg:4","Sree Krushnadevaraya:4","Sriracha:4","Srisakdi:47","Staatliches:4","Stack Sans Headline:234567","Stack Sans Notch:234567","Stack Sans Text:234567","Stalemate:4","Stalinist One:4","Stardos Stencil:47","Stick No Bills:2345678","Stick:4","Stint Ultra Condensed:4","Stint Ultra Expanded:4","Stoke:34","Story Script:4","Strait:4","Strichpunkt Sans:456789","Style Script:4","Stylish:4","Sue Ellen Francisco:4","Suez One:4","Sulphur Point:347","Sumana:47","Sunflower:357","Sunshiney:4","Supermercado One:4","Sura:47","Suranna:4","Suravaram:4","Suwannaphum:13479","Swanky and Moo Moo:4","Syncopate:47","Syne Mono:4","Syne Tactile:4","Syne:45678","TASA Explorer:45678","TASA Orbiter:45678","Tac One:4","Tagesschrift:4","Tai Heritage Pro:47","Tajawal:2345789","Tangerine:47","Tapestry:4","Taprom:4","Tauri:4","Taviraj:123456789","Teachers:45678","Teko:34567","Tektur:456789","Telex:4","Tenali Ramakrishna:4","Tenor Sans:4","Text Me One:4","Texturina:123456789","Thasadith:47","The Girl Next Door:4","The Nautigal:47","Tienne:479","TikTok Sans:3456789","Tillana:45678","Tilt Neon:4","Tilt Prism:4","Tilt Warp:4","Timmana:4","Tinos:47","Tiny5 Duo:123456789","Tiny5:123456789","Tiro Bangla:4","Tiro Devanagari Hindi:4","Tiro Devanagari Marathi:4","Tiro Devanagari Sanskrit:4","Tiro Gurmukhi:4","Tiro Kannada:4","Tiro Tamil:4","Tiro Telugu:4","Tirra:456789","Titan One:4","Titillium Web:234679","Tomorrow:123456789","Tourney:123456789","Trade Winds:4","Train One:4","Triodion:4","Trirong:123456789","Trispace:12345678","Trocchi:4","Trochut:47","Truculenta:123456789","Trykker:4","Tsukimi Rounded:34567","Tuffy:47","Tulpen One:4","Turret Road:234578","Twinkle Star:4","Ubuntu Condensed:4","Ubuntu Mono:47","Ubuntu Sans Mono:4567","Ubuntu Sans:12345678","Ubuntu:3457","Uchen:4","Ultra:4","Unbounded:23456789","Uncial Antiqua:4","Underdog:4","Unica One:4","UnifrakturCook:7","UnifrakturMaguntia:4","Unkempt:47","Unlock:4","Unna:47","UoqMunThenKhung:4","Updock:4","Urbanist:123456789","VT323:4","Valley Sans:123456789","Vampiro One:4","Varela Round:4","Varela:4","Varta:34567","Vast Shadow:4","Vazirmatn:123456789","Vend Sans:34567","Vesper Libre:4579","Viaoda Libre:4","Vibes:4","Vibur:4","Victor Mono:1234567","Vidaloka:4","Viga:4","Vina Sans:4","Voces:4","Volkhov:47","Vollkorn SC:4679","Vollkorn:456789","Voltaire:4","Vujahday Script:4","WDXL Lubrifont JP N:4","WDXL Lubrifont SC:4","WDXL Lubrifont TC:4","Waiting for the Sunrise:4","Wallpoet:4","Walter Turncoat:4","Warnes:4","Water Brush:4","Waterfall:4","Wavefont:123456789","Wellfleet:4","Wendy One:4","Whisper:4","WindSong:45","Winky Rough:3456789","Winky Sans:3456789","Wire One:4","Wittgenstein:456789","Wix Madefor Display:45678","Wix Madefor Text:45678","Work Sans:123456789","Workbench:4","Xanh Mono:4","Xmind:123456789","Yaldevi:234567","Yanone Kaffeesatz:234567","Yantramanav:134579","Yarndings 12 Charted:4","Yarndings 12:4","Yarndings 20 Charted:4","Yarndings 20:4","Yatra One:4","Yellowtail:4","Yeon Sung:4","Yeseva One:4","Yesteryear:4","Yomogi:4","Young Serif:4","Yrsa:34567","Ysabeau Infant:123456789","Ysabeau Office:123456789","Ysabeau SC:123456789","Ysabeau:123456789","Yuji Boku:4","Yuji Hentaigana Akari:4","Yuji Hentaigana Akebono:4","Yuji Mai:4","Yuji Syuku:4","Yusei Magic:4","Yuyu Short:4","Yuyu:4","ZCOOL KuaiLe:4","ZCOOL QingKe HuangYou:4","ZCOOL XiaoWei:4","Zain:234789","Zalando Sans Expanded:23456789","Zalando Sans SemiExpanded:23456789","Zalando Sans:23456789","Zen Antique Soft:4","Zen Antique:4","Zen Dots:4","Zen Kaku Gothic Antique:34579","Zen Kaku Gothic New:34579","Zen Kurenaido:4","Zen Loop:4","Zen Maru Gothic:34579","Zen Old Mincho:45679","Zen Tokyo Zoo:4","Zeyada:4","Zhi Mang Xing:4","Zilla Slab Highlight:47","Zilla Slab:34567"];
+const GFONT_LIST=(typeof GFONT_INDEX!=="undefined"?GFONT_INDEX:[]).map(e=>{
+  const i=e.lastIndexOf(":");
+  return {name:e.slice(0,i),weights:e.slice(i+1).split("").map(d=>(+d)*100)};
+});
+
+/* =====================================================================
+   Theme — two seed colours; every other shade is HSL-derived, so the
+   deck is consistent for ANY base/accent pair the prompt or user names.
+   ===================================================================== */
+function deriveTheme(base,accent,dark){
+  base=normHex(base);
+  if(!accent){const b=hexToHsl(base);accent=hslToHex(b.h+38,0.82,0.55)}
+  accent=normHex(accent);
+  const b=hexToHsl(base),a=hexToHsl(accent);
+  const th={base,accent};
+  if(dark){
+    th.bg=hslToHex(b.h,Math.min(b.s,0.55),0.075);
+    th.paper=hslToHex(b.h,Math.min(b.s,0.45),0.135);
+    th.ink=hslToHex(b.h,0.10,0.94);
+    th.muted=hslToHex(b.h,0.14,0.66);
+  }else{
+    th.bg=hslToHex(b.h,Math.min(b.s,0.32),0.965);
+    th.paper="#ffffff";
+    th.ink=hslToHex(b.h,Math.min(b.s,0.5),0.10);
+    th.muted=hslToHex(b.h,Math.min(b.s,0.28),0.42);
+  }
+  th.onBase=luminance(base)>0.52?hslToHex(b.h,Math.min(b.s,0.6),0.10):"#ffffff";
+  th.onAccent=luminance(accent)>0.55?hslToHex(a.h,Math.min(a.s,0.6),0.12):"#ffffff";
+  th.line=dark?hslToHex(b.h,0.2,0.28):hslToHex(b.h,0.18,0.85);
+  /* accentDeep: a contrast-safe twin of the accent for text and small
+     marks. A near-white accent (e.g. cream) is invisible as small text
+     on a light slide, and a near-black accent vanishes on a dark one;
+     large fills keep the exact accent, text uses accentDeep. */
+  const aL=luminance(accent);
+  th.accentDeep=dark?(aL<0.10?hslToHex(a.h,Math.max(a.s,0.45),0.62):accent)
+                    :(aL>0.80?hslToHex(a.h,Math.max(a.s,0.5),0.42):accent);
+  return th;
+}
+const STYLE_FONTS={
+  corporate:{heading:"Poppins",body:"Inter"},
+  minimal:{heading:"Montserrat",body:"Open Sans"},
+  bold:{heading:"Anton",body:"Poppins"},
+  elegant:{heading:"Playfair Display",body:"Lora"},
+  playful:{heading:"Baloo 2",body:"Poppins"}
+};
+const PURPOSE_LABEL={pitch:"Investor Pitch Deck",marketing:"Marketing Presentation",education:"Course Presentation",webinar:"Webinar Presentation",portfolio:"Portfolio Presentation",report:"Business Report"};
+const PURPOSE_DEFAULTS={
+  pitch:["title","agenda","about","services","stats","chart","timeline","team","pricing","contact"],
+  marketing:["title","about","services","stats","chart","pricing","testimonial","contact"],
+  education:["title","agenda","about","content","content","stats","testimonial","contact"],
+  webinar:["title","agenda","about","content","testimonial","contact"],
+  portfolio:["title","about","gallery","services","stats","testimonial","contact"],
+  report:["title","agenda","stats","chart","content","timeline","team","contact"]
+};
+const SECTION_LABEL={title:"Title",agenda:"Agenda",about:"About",content:"Content",services:"Services",stats:"Stats",chart:"Chart",timeline:"Timeline",team:"Team",pricing:"Pricing",testimonial:"Testimonial",quote:"Quote",gallery:"Gallery",section:"Section",contact:"Contact"};
+const CONTENT={
+  agenda:{
+    pitch:["The Opportunity","Our Solution","Market & Traction","Roadmap","The Ask"],
+    marketing:["Campaign Goals","Audience Insights","Strategy & Channels","Results So Far","Next Steps"],
+    education:["Course Overview","Module 1 — Foundations","Module 2 — Core Skills","Module 3 — Practice","Assessment & Next Steps"],
+    webinar:["Welcome & Goals","The Core Idea","Live Walkthrough","Key Takeaways","Q & A"],
+    portfolio:["About Me","Selected Work","Services","Results","Contact"],
+    report:["Executive Summary","Key Metrics","Performance Detail","Risks & Outlook","Recommendations"]
+  },
+  services:{
+    pitch:[["Product","A focused product that solves one painful problem, beautifully."],["Platform","The platform that turns first users into repeat customers."],["Support","Human support that answers in minutes, not days."]],
+    marketing:[["Strategy","Positioning and messaging built on real audience research."],["Content","Campaign content designed for every channel you run."],["Analytics","Clear reporting that shows exactly what is working."]],
+    education:[["Lessons","Short, structured lessons that build skill step by step."],["Practice","Exercises and projects that make the learning stick."],["Feedback","Personal feedback on every major assignment."]],
+    webinar:[["Session","A focused live session with clear, practical outcomes."],["Materials","Slides, checklists and templates to keep afterwards."],["Replay","Full replay access for every registered attendee."]],
+    portfolio:[["Branding","Identity systems that make small brands look established."],["Web Design","Clean, fast websites designed to convert visitors."],["Art Direction","Visual direction for campaigns and product launches."]],
+    report:[["Overview","A clear summary of the period in one page."],["Detail","The numbers behind the headline results, explained."],["Outlook","What we expect next quarter, and why."]]
+  },
+  stats:{
+    pitch:[["250+","Happy clients"],["98%","Satisfaction rate"],["3.2×","Average growth"]],
+    marketing:[["1.4M","Campaign reach"],["6.8%","Conversion rate"],["212%","Return on spend"]],
+    education:[["12,400","Students taught"],["94%","Completion rate"],["4.9/5","Average rating"]],
+    webinar:[["3,800","Registrations"],["87%","Show-up rate"],["4.8/5","Session rating"]],
+    portfolio:[["140+","Projects delivered"],["9 yrs","Of experience"],["36","Repeat clients"]],
+    report:[["$2.4M","Quarter revenue"],["+18%","Growth vs last year"],["96%","Targets achieved"]]
+  },
+  team:[["Alex Morgan","Founder & CEO"],["Priya Shah","Head of Product"],["Daniel Kim","Design Lead"],["Sara Lopez","Growth Manager"]],
+  pricing:[["Starter","$29",["Up to 5 projects","Core features included","Email support"]],["Growth","$79",["Unlimited projects","Every feature included","Priority support","Team workspace"]],["Scale","$149",["Everything in Growth","Dedicated manager","Custom onboarding","SLA guarantee"]]],
+  timeline:[["2023","Founded","The first version ships to early users."],["2024","Growth","The customer base passes 10,000 teams."],["2025","Expansion","New markets open across three regions."],["2026","Today","The platform our customers rely on daily."]],
+  chart:{labels:["Q1","Q2","Q3","Q4","Q5"],values:[42,58,51,74,92],caption:"Growth across the last five quarters, indexed."},
+  testimonial:{quote:"Working with this team changed how our whole company presents itself. The quality is obvious in every single detail.",author:"Jordan Lee",role:"CEO, Northwind Studio"},
+  quote:{text:"Good design is not decoration. It is how a serious business earns trust before a single word is read.",author:"— Studio Principle No. 1"}
+};
+function topicSlug(t){return String(t||"yourbrand").toLowerCase().replace(/[^a-z0-9]+/g,"")||"yourbrand"}
+
+/* =====================================================================
+   State
+   ===================================================================== */
+let oidc=0;
+function mkObj(kind,props){
+  return Object.assign({id:"o"+(++oidc),kind,name:kind,x:0,y:0,w:0,h:0,rot:0,op:1,
+    fill:null,fillRole:null,stroke:null,strokeW:0,radius:0,
+    text:"",font:null,size:40,bold:false,align:"left",color:null,colorRole:null,trole:null,
+    ls:0,hidden:false,locked:false,data:null},props||{});
+}
+const state={
+  fmt:"16:9",purpose:"pitch",style:"corporate",dark:false,topic:"BeanWorks",
+  seed:7,
+  theme:deriveTheme("#16275c","#d4a017",false),
+  headingFont:"Poppins",bodyFont:"Inter",
+  slides:[],cur:0,sel:null,fmtTab:"pptx",fileName:"beanworks-pitch-deck",
+  meta:{title:"",description:"",keywords:[]}
+};
+function dims(){return state.fmt==="16:9"?{W:1920,H:1080}:{W:1440,H:1080}}
+function curSlide(){return state.slides[state.cur]||null}
+function findObj(slide,id){return slide?slide.objects.find(o=>o.id===id)||null:null}
+
+/* =====================================================================
+   Slide composers — parametric layouts. Every object carries colour
+   ROLES (base/accent/ink/bg/paper/muted/onBase/onAccent/line) so a theme
+   change re-renders the whole deck consistently, while a hand edit sets
+   a concrete hex (role cleared) and survives theme changes and Refine.
+   ===================================================================== */
+function estTextW(t,size,bold,ls){return t.length*(size*(bold?0.58:0.52))+(ls||0)*t.length}
+function wrapText(text,w,size,bold,ls){
+  const out=[];
+  for(const raw of String(text).split("\n")){
+    const words=raw.split(/\s+/).filter(Boolean);
+    if(!words.length){out.push("");continue}
+    let cur="";
+    for(const word of words){
+      const trial=cur?cur+" "+word:word;
+      if(cur&&estTextW(trial,size,bold,ls)>w){out.push(cur);cur=word}else cur=trial;
+    }
+    out.push(cur);
+  }
+  return out.join("\n");
+}
+function T(name,text,x,y,w,size,o){
+  o=o||{};
+  const wrapped=o.nowrap?String(text):wrapText(text,w,size,!!o.bold,o.ls||0);
+  const lines=wrapped.split("\n").length;
+  return mkObj("text",Object.assign({name,text:wrapped,x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(lines*size*1.28),size:Math.round(size)},o));
+}
+function R(name,x,y,w,h,o){return mkObj("rect",Object.assign({name,x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h)},o||{}))}
+function C(name,cx,cy,d,o){return mkObj("circle",Object.assign({name,x:Math.round(cx-d/2),y:Math.round(cy-d/2),w:Math.round(d),h:Math.round(d)},o||{}))}
+const POINTS={
+  pitch:[["The problem","Customers waste hours on work that should take minutes."],["Our solution","One focused product that removes the friction entirely."],["Why now","The market is ready — and the technology finally is too."],["The ask","We are raising to turn early traction into category leadership."]],
+  marketing:[["Know the audience","Every message starts from real customer research."],["One clear promise","Each campaign says one thing, and says it well."],["Every channel, one voice","Social, email and ads tell the same story."],["Measure everything","Budgets follow the numbers, not opinions."]],
+  education:[["Start with the outcome","Every lesson maps to a skill learners can use."],["Learn by doing","Short explanations, then immediate practice."],["Feedback loops","Learners always know where they stand."],["Build the habit","Small daily steps beat weekend marathons."]],
+  webinar:[["The big idea","One insight that changes how you work."],["The framework","A simple model you can apply today."],["The walkthrough","Watch it done live, step by step."],["Your next step","Leave with a plan, not just notes."]],
+  portfolio:[["Selected work","A small set of projects, chosen carefully."],["Process","Research, draft, refine — in that order."],["Results","What changed for the client, in numbers."],["Availability","Currently booking new projects."]],
+  report:[["Headline result","The one number that defines the quarter."],["What drove it","The three factors behind the result."],["Where we fell short","An honest look at the misses."],["What happens next","The plan for the coming quarter."]]
+};
+const POINTS2={
+  pitch:[["The market","A large, growing market with room for a focused leader."],["Traction so far","Early customers, real revenue, and momentum that compounds."],["The business model","Simple pricing that scales with the value delivered."],["Why us","The team, the timing, and the insight nobody else has."]],
+  marketing:[["The offer","One irresistible promise, stated in plain words."],["Proof","Results, reviews and numbers that back the promise."],["The funnel","How a stranger becomes a customer, step by step."],["The budget","Where the money goes — and what it must return."]],
+  education:[["Core concepts","The ideas everything else is built on."],["Worked examples","See each idea applied before you try it."],["Common mistakes","The traps most learners fall into — and how to avoid them."],["Check your understanding","Quick questions that prove the lesson landed."]],
+  webinar:[["Why this matters","The cost of leaving this unsolved."],["The method","The exact process, in the right order."],["Live example","A real case, worked through in front of you."],["Questions","Bring yours — we will answer them live."]],
+  portfolio:[["Selected work","A small set of projects, chosen carefully."],["Case study","One project, from brief to measurable result."],["Testimonials","What clients say after the work ships."],["Start a project","Tell us where you want to go."]],
+  report:[["Revenue","The top line, and what moved it."],["Costs","Where spending rose — and where it fell."],["Risks","What could hurt next quarter, honestly stated."],["Outlook","What we expect, and what we are watching."]]
+};
+const POINTS3={
+  pitch:[["Competition","Why the alternatives leave customers underserved."],["The roadmap","What the next eighteen months look like."],["Financials","The numbers behind the story."],["The vision","Where this company is in five years."]],
+  marketing:[["Seasonal push","Campaigns timed to when buyers are ready."],["Retention","Keeping customers costs less than winning them."],["Partnerships","Other audiences, borrowed with permission."],["Next quarter","The three campaigns we run next."]],
+  education:[["Practice plan","Twenty minutes a day, structured for progress."],["Resources","The books, tools and links worth your time."],["Group work","Learn faster together than alone."],["Your certificate","What finishing this course proves."]],
+  webinar:[["The mistakes","What most people get wrong about this."],["The checklist","A one-page summary to keep."],["Tools we use","The exact stack, with honest pros and cons."],["Stay in touch","Where to keep learning after today."]],
+  portfolio:[["My story","How I got here, and why I do this work."],["Skills","The tools and techniques I reach for daily."],["Pricing guide","Honest ranges, no surprises."],["FAQs","The questions every client asks first."]],
+  report:[["Team updates","Who joined, who grew, what changed."],["Customer voice","What users told us this quarter, verbatim."],["Operations","The systems work nobody sees."],["Decisions needed","The choices this report asks of you."]]
+};
+function composeSlide(type,idx,over){
+  over=over||{};
+  const {W,H}=dims();
+  const sx=W/1920, X=v=>v*sx, F=v=>Math.max(10,Math.round(v*sx));
+  const th=state.theme, style=state.style, topic=state.topic, purpose=state.purpose;
+  const rng=mulberry32(state.seed*7919+idx*104729+type.length*31);
+  const objs=[];
+  const HF=state.headingFont, BF=state.bodyFont;
+  objs.push(R("Background",0,0,W,H,{fillRole:"bg",locked:true}));
+  const footer=()=>{
+    objs.push(T("Footer",topic, X(120),1018,X(700),F(22),{colorRole:"muted",font:BF,locked:true}));
+    objs.push(T("Footer right",PURPOSE_LABEL[purpose], X(W/sx-820),1018,X(700),F(22),{colorRole:"muted",font:BF,align:"right",locked:true}));
+  };
+  const header=(kicker,title)=>{
+    objs.push(T("Kicker",kicker.toUpperCase(),X(120),80,X(1400),F(28),{colorRole:"accentDeep",bold:true,ls:5,trole:"kicker",font:HF}));
+    objs.push(T("Title",title,X(118),122,X(1560),F(62),{colorRole:"ink",bold:true,trole:"title",font:HF}));
+    objs.push(R("Accent rule",X(120),228,X(120),10,{fillRole:"accentDeep"}));
+  };
+  const deco=()=>{
+    if(style==="playful"){
+      objs.push(C("Deco circle",X(1810),110,120,{fillRole:"accent",op:0.25}));
+      objs.push(R("Deco square",X(1700),180,64,64,{fillRole:"base",op:0.18,rot:18,radius:14}));
+    }else if(style==="bold"){
+      objs.push(R("Deco block",X(1792),0,X(128),1080,{fillRole:"accent",op:0.9}));
+    }else if(style==="elegant"){
+      objs.push(R("Deco line",X(120),1000,X(1680),2,{fillRole:"accentDeep",op:0.7}));
+    }else if(style==="corporate"){
+      objs.push(C("Deco disc",X(1810),1010,330,{fillRole:"base",op:0.06}));
+    }
+  };
+
+  if(type==="title"){
+    const titleText=over.titleText||topic;
+    const sub=over.subtitleText||(purpose==="pitch"?"Investor presentation — the story, the numbers and the ask.":
+      purpose==="marketing"?"A clear plan to reach the right people, with the right message.":
+      purpose==="education"?"A structured course deck — learn it step by step.":
+      purpose==="webinar"?"A live session with practical takeaways you can use today.":
+      purpose==="portfolio"?"Selected work, the process behind it, and the results it delivered.":
+      "Quarterly results, the story behind them, and what comes next.");
+    if(style==="bold"){
+      objs[0].fillRole="base";
+      objs.push(R("Accent bar",X(120),150,X(150),16,{fillRole:"accentDeep"}));
+      objs.push(T("Kicker",PURPOSE_LABEL[purpose].toUpperCase(),X(120),196,X(1500),F(34),{colorRole:"onBase",bold:true,ls:6,trole:"kicker",font:HF}));
+      objs.push(T("Title",titleText,X(116),280,X(1620),F(150),{colorRole:"onBase",bold:true,trole:"title",font:HF}));
+      objs.push(T("Subtitle",sub,X(120),560,X(1380),F(40),{colorRole:"onBase",font:BF}));
+      objs.push(T("Footer","Presented by "+topic+" · 2026",X(120),980,X(1200),F(24),{colorRole:"onBase",font:BF,locked:true}));
+    }else if(style==="elegant"){
+      objs.push(T("Kicker",PURPOSE_LABEL[purpose].toUpperCase(),X(360),250,X(1200),F(30),{colorRole:"accentDeep",bold:true,ls:8,align:"center",trole:"kicker",font:HF}));
+      objs.push(T("Title",titleText,X(260),330,X(1400),F(108),{colorRole:"ink",bold:true,align:"center",trole:"title",font:HF}));
+      objs.push(R("Rule top",X(860),560,X(200),3,{fillRole:"accentDeep"}));
+      objs.push(R("Rule bottom",X(885),572,X(150),2,{fillRole:"accentDeep"}));
+      objs.push(T("Subtitle",sub,X(410),620,X(1100),F(36),{colorRole:"muted",align:"center",font:BF}));
+      objs.push(T("Footer",topic+" · 2026",X(660),960,X(600),F(24),{colorRole:"muted",align:"center",font:BF,locked:true}));
+    }else if(style==="corporate"){
+      objs.push(R("Title panel",0,0,X(780),1080,{fillRole:"base"}));
+      objs.push(R("Panel accent",X(780),0,14,1080,{fillRole:"accent"}));
+      objs.push(T("Kicker",PURPOSE_LABEL[purpose].toUpperCase(),X(100),180,X(600),F(30),{colorRole:"onBase",bold:true,ls:5,trole:"kicker",font:HF}));
+      objs.push(T("Title",titleText,X(96),250,X(620),F(104),{colorRole:"onBase",bold:true,trole:"title",font:HF}));
+      objs.push(T("Subtitle",sub,X(100),520,X(580),F(34),{colorRole:"onBase",font:BF}));
+      objs.push(C("Deco ring",X(1420),430,430,{fillRole:"accent",op:0.16}));
+      objs.push(C("Deco dot",X(1420),430,190,{fillRole:"accent",op:0.3}));
+      objs.push(C("Deco ring 2",X(1660),820,220,{fillRole:"base",op:0.14}));
+      objs.push(T("Footer",topic+" · 2026",X(100),980,X(560),F(24),{colorRole:"onBase",font:BF,locked:true}));
+    }else{ /* minimal + playful */
+      if(style==="playful"){
+        objs.push(R("Tilt block",X(90),190,X(1010),470,{fillRole:"accent",op:0.14,rot:-2,radius:36}));
+        objs.push(C("Deco circle",X(1620),250,170,{fillRole:"accent",op:0.5}));
+        objs.push(C("Deco circle 2",X(1740),830,110,{fillRole:"base",op:0.35}));
+      }
+      objs.push(R("Accent rule",X(120),170,X(130),12,{fillRole:"accentDeep"}));
+      objs.push(T("Kicker",PURPOSE_LABEL[purpose].toUpperCase(),X(120),216,X(1500),F(30),{colorRole:"accentDeep",bold:true,ls:6,trole:"kicker",font:HF}));
+      objs.push(T("Title",titleText,X(116),290,X(1640),F(124),{colorRole:"ink",bold:true,trole:"title",font:HF}));
+      objs.push(T("Subtitle",sub,X(120),540,X(1300),F(40),{colorRole:"muted",font:BF}));
+      objs.push(T("Footer","Presented by "+topic+" · 2026",X(120),980,X(1200),F(24),{colorRole:"muted",font:BF,locked:true}));
+    }
+    return {type,label:"Title — "+titleText,objects:objs};
+  }
+
+  if(type==="section"){
+    objs[0].fillRole="base";
+    const num=String(idx+1).padStart(2,"0");
+    objs.push(T("Section number",num,X(1230),300,X(560),F(300),{colorRole:"accentDeep",bold:true,align:"right",trole:"title",font:HF,op:0.9}));
+    objs.push(T("Kicker","SECTION "+num,X(120),380,X(900),F(30),{colorRole:"onBase",bold:true,ls:6,trole:"kicker",font:HF}));
+    objs.push(T("Title",over.heading||"Section Title",X(116),440,X(1000),F(88),{colorRole:"onBase",bold:true,trole:"title",font:HF}));
+    objs.push(R("Accent rule",X(120),600,X(120),10,{fillRole:"accentDeep"}));
+    return {type,label:"Section — "+(over.heading||"Section Title"),objects:objs};
+  }
+
+  /* ---- all remaining types share header + footer + deco ---- */
+  if(type==="agenda"){
+    header("Agenda","What We'll Cover"); deco();
+    const items=(over.points&&over.points.length?over.points.map(p2=>Array.isArray(p2)?p2[0]:p2):CONTENT.agenda[purpose]);
+    items.slice(0,5).forEach((it,i)=>{
+      const y=320+i*138;
+      objs.push(C("Number "+(i+1),X(152),y+34,68,{fillRole:"accent"}));
+      objs.push(T("Number text "+(i+1),String(i+1),X(118),y+16,X(68),F(34),{colorRole:"onAccent",bold:true,align:"center",font:HF}));
+      objs.push(T("Agenda item "+(i+1),it,X(300),y+8,X(1400),F(38),{colorRole:"ink",bold:true,font:HF}));
+      if(i<4)objs.push(R("Row line "+(i+1),X(300),y+104,X(1400),2,{fillRole:"line"}));
+    });
+    footer(); return {type,label:"Agenda",objects:objs};
+  }
+
+  if(type==="about"){
+    header(purpose==="pitch"?"About":"Overview",over.heading||(purpose==="pitch"?"The Opportunity":"About "+topic)); deco();
+    const para=(purpose==="pitch"?
+      topic+" exists because the old way is broken.\nCustomers lose hours every week to a process\nthat should take minutes — and they are actively\nlooking for something better.\n\nWe built the focused alternative: simple on day\none, powerful when it matters, and priced for\nthe teams who need it most.":
+      topic+" is built on a simple belief: do fewer\nthings, and do them exceptionally well.\n\nEvery decision — from the first sketch to the\nfinal detail — is measured against one question:\ndoes this genuinely help the people we serve?\n\nThe result is work our customers describe as\nthe obvious choice, once they have seen it.");
+    objs.push(T("Body",para,X(120),320,X(900),F(33),{colorRole:"ink",font:BF,trole:"body"}));
+    objs.push(R("Image shadow",X(1120),330,X(660),540,{fillRole:"base",op:0.14,radius:20}));
+    objs.push(mkObj("image",{name:"Image",x:Math.round(X(1090)),y:300,w:Math.round(X(660)),h:540,text:"IMAGE",fillRole:"paper",stroke:"#98a0ad",strokeW:3}));
+    footer(); return {type,label:"About",objects:objs};
+  }
+
+  if(type==="content"){
+    const sets=[POINTS[purpose],POINTS2[purpose],POINTS3[purpose]];
+    const pts=(over.points&&over.points.length?over.points.map(p=>Array.isArray(p)?p:[p,""]):sets[(over.variant||0)%sets.length]);
+    header(over.kicker||"Key Points",over.heading||"What Matters Most"); deco();
+    pts.slice(0,4).forEach((p,i)=>{
+      const y=330+i*168;
+      objs.push(R("Bullet "+(i+1),X(120),y+12,20,20,{fillRole:"accentDeep",radius:5}));
+      objs.push(T("Point "+(i+1),p[0],X(190),y,X(1500),F(40),{colorRole:"ink",bold:true,font:HF,trole:"body"}));
+      if(p[1])objs.push(T("Point detail "+(i+1),p[1],X(190),y+62,X(1480),F(31),{colorRole:"muted",font:BF,trole:"body"}));
+    });
+    footer(); return {type,label:"Content — "+(over.heading||"Key Points"),objects:objs};
+  }
+
+  if(type==="services"){
+    header(purpose==="portfolio"?"Services":"What We Do",over.heading||(purpose==="portfolio"?"Services & Skills":"What We Offer")); deco();
+    CONTENT.services[purpose].forEach((s,i)=>{
+      const x=X(120+i*573), w=X(533);
+      objs.push(R("Card "+(i+1),x,330,w,470,{fillRole:"paper",stroke:state.theme.line,strokeW:2,radius:18}));
+      objs.push(R("Card bar "+(i+1),x,330,w,14,{fillRole:"accentDeep",radius:7}));
+      objs.push(C("Card icon "+(i+1),x+X(70),440,84,{fillRole:"base"}));
+      objs.push(T("Card icon text "+(i+1),String(i+1),x+X(28),418,X(84),F(40),{colorRole:"onBase",bold:true,align:"center",font:HF}));
+      objs.push(T("Card title "+(i+1),s[0],x+X(48),540,w-X(96),F(38),{colorRole:"ink",bold:true,font:HF,trole:"body"}));
+      objs.push(T("Card body "+(i+1),s[1],x+X(48),606,w-X(96),F(29),{colorRole:"muted",font:BF,trole:"body"}));
+    });
+    footer(); return {type,label:"Services",objects:objs};
+  }
+
+  if(type==="stats"){
+    header("By The Numbers",over.heading||"Results That Speak"); deco();
+    CONTENT.stats[purpose].forEach((s,i)=>{
+      const cx=X(120+i*573), w=X(533);
+      objs.push(T("Stat value "+(i+1),s[0],cx,360,w,F(118),{colorRole:"accentDeep",bold:true,align:"center",font:HF,trole:"title"}));
+      objs.push(T("Stat label "+(i+1),s[1],cx,540,w,F(32),{colorRole:"muted",align:"center",font:BF,trole:"body"}));
+      if(i<2)objs.push(R("Divider "+(i+1),cx+w+X(20),360,2,220,{fillRole:"line"}));
+    });
+    objs.push(R("Bottom band",0,830,W,140,{fillRole:"base"}));
+    objs.push(T("Band text","Trusted by teams who care about getting it right.",X(220),880,X(1480),F(34),{colorRole:"onBase",align:"center",font:BF}));
+    footer(); return {type,label:"Stats",objects:objs};
+  }
+
+  if(type==="chart"){
+    header("Performance",over.heading||"Growth, Quarter by Quarter"); deco();
+    const ch=CONTENT.chart;
+    objs.push(mkObj("bars",{name:"Bar chart",x:Math.round(X(200)),y:330,w:Math.round(X(1520)),h:520,data:{values:ch.values.slice(),labels:ch.labels.slice()},fillRole:"accentDeep"}));
+    objs.push(T("Caption",ch.caption,X(200),900,X(1520),F(28),{colorRole:"muted",align:"center",font:BF}));
+    footer(); return {type,label:"Chart",objects:objs};
+  }
+
+  if(type==="timeline"){
+    header("Roadmap",over.heading||"How We Got Here"); deco();
+    objs.push(R("Timeline",X(160),566,X(1600),6,{fillRole:"muted"}));
+    CONTENT.timeline.forEach((m,i)=>{
+      const cx=X(160+ (i+0.5)*400);
+      objs.push(C("Milestone "+(i+1),cx,569,30,{fillRole:"accentDeep"}));
+      objs.push(T("Year "+(i+1),m[0],cx-X(170),440,X(340),F(44),{colorRole:"ink",bold:true,align:"center",font:HF,trole:"body"}));
+      objs.push(T("Milestone title "+(i+1),m[1],cx-X(170),640,X(340),F(32),{colorRole:"ink",bold:true,align:"center",font:HF,trole:"body"}));
+      objs.push(T("Milestone body "+(i+1),m[2],cx-X(175),692,X(350),F(26),{colorRole:"muted",align:"center",font:BF,trole:"body"}));
+    });
+    footer(); return {type,label:"Timeline",objects:objs};
+  }
+
+  if(type==="team"){
+    header("The Team",over.heading||"Meet The Team"); deco();
+    CONTENT.team.forEach((m,i)=>{
+      const x=X(120+i*435), w=X(395);
+      objs.push(R("Card "+(i+1),x,330,w,480,{fillRole:"paper",stroke:state.theme.line,strokeW:2,radius:18}));
+      objs.push(C("Avatar "+(i+1),x+w/2,480,160,{fillRole:"accent"}));
+      objs.push(T("Initials "+(i+1),m[0].split(" ").map(w2=>w2[0]).join(""),x,442,w,F(56),{colorRole:"onAccent",bold:true,align:"center",font:HF}));
+      objs.push(T("Name "+(i+1),m[0],x+X(20),600,w-X(40),F(34),{colorRole:"ink",bold:true,align:"center",font:HF,trole:"body"}));
+      objs.push(T("Role "+(i+1),m[1],x+X(20),656,w-X(40),F(27),{colorRole:"muted",align:"center",font:BF,trole:"body"}));
+    });
+    footer(); return {type,label:"Team",objects:objs};
+  }
+
+  if(type==="pricing"){
+    header("Pricing",over.heading||"Simple, Honest Pricing"); deco();
+    CONTENT.pricing.forEach((p,i)=>{
+      const mid=i===1, x=X(120+i*573), w=X(533);
+      objs.push(R("Card "+(i+1),x,mid?300:330,w,mid?540:516,{fillRole:mid?"base":"paper",stroke:state.theme.line,strokeW:2,radius:18}));
+      if(mid)objs.push(R("Popular tag",x+X(147),272,X(240),52,{fillRole:"accent",radius:26}),
+        T("Popular text","MOST POPULAR",x+X(147),282,X(240),F(24),{colorRole:"onAccent",bold:true,align:"center",font:HF}));
+      const tc=mid?"onBase":"ink", mc=mid?"onBase":"muted";
+      objs.push(T("Plan "+(i+1),p[0],x,mid?360:380,w,F(36),{colorRole:tc,bold:true,align:"center",font:HF,trole:"body"}));
+      objs.push(T("Price "+(i+1),p[1],x,mid?420:442,w,F(84),{colorRole:mid?"onBase":"accent",bold:true,align:"center",font:HF,trole:"title"}));
+      objs.push(T("Per "+(i+1),"per month",x,mid?540:562,w,F(24),{colorRole:mc,align:"center",font:BF}));
+      p[2].forEach((f,j)=>{
+        objs.push(R("Check "+(i+1)+"."+(j+1),x+X(70),(mid?610:624)+j*50,16,16,{fillRole:"accentDeep",radius:4}));
+        objs.push(T("Feature "+(i+1)+"."+(j+1),f,x+X(106),(mid?598:612)+j*50,w-X(140),F(27),{colorRole:tc,font:BF,trole:"body"}));
+      });
+    });
+    footer(); return {type,label:"Pricing",objects:objs};
+  }
+
+  if(type==="testimonial"||type==="quote"){
+    const q=type==="testimonial"?CONTENT.testimonial:CONTENT.quote;
+    const text=type==="testimonial"?q.quote:q.text;
+    deco();
+    objs.push(T("Quote mark","\u201C",X(880),150,X(160),F(190),{colorRole:"accentDeep",bold:true,align:"center",font:HF}));
+    if(type==="testimonial")objs.push(T("Stars","\u2605\u2605\u2605\u2605\u2605",X(660),330,X(600),F(44),{colorRole:"accentDeep",align:"center",font:BF}));
+    objs.push(T("Quote",text,X(310),type==="testimonial"?430:400,X(1300),type==="testimonial"?F(45):F(56),{colorRole:"ink",align:"center",font:HF,trole:"body"}));
+    objs.push(R("Accent rule",X(885),type==="testimonial"?720:760,X(150),8,{fillRole:"accentDeep"}));
+    if(type==="testimonial"){
+      objs.push(T("Author",q.author,X(660),770,X(600),F(34),{colorRole:"ink",bold:true,align:"center",font:HF}));
+      objs.push(T("Author role",q.role,X(660),822,X(600),F(27),{colorRole:"muted",align:"center",font:BF}));
+    }else{
+      objs.push(T("Author",q.author,X(660),830,X(600),F(28),{colorRole:"muted",align:"center",font:BF}));
+    }
+    footer(); return {type,label:type==="testimonial"?"Testimonial":"Quote",objects:objs};
+  }
+
+  if(type==="gallery"){
+    header("Selected Work",over.heading||"Recent Projects"); deco();
+    ["Project One","Project Two","Project Three"].forEach((c,i)=>{
+      const x=X(120+i*573);
+      objs.push(mkObj("image",{name:"Image "+(i+1),x:Math.round(x),y:320,w:Math.round(X(533)),h:520,text:"IMAGE",fillRole:"paper",stroke:"#98a0ad",strokeW:3}));
+      objs.push(T("Caption "+(i+1),c,x,872,X(533),F(30),{colorRole:"ink",bold:true,font:HF,trole:"body"}));
+    });
+    footer(); return {type,label:"Gallery",objects:objs};
+  }
+
+  if(type==="contact"){
+    objs.push(R("Contact panel",X(1060),0,X(860),1080,{fillRole:"base"}));
+    objs.push(T("Kicker","CONTACT",X(120),300,X(800),F(30),{colorRole:"accentDeep",bold:true,ls:6,trole:"kicker",font:HF}));
+    objs.push(T("Title",over.heading||"Let's Talk",X(116),360,X(860),F(92),{colorRole:"ink",bold:true,trole:"title",font:HF}));
+    objs.push(T("Body","Tell us where you want to go.\nWe will reply within one business day\nwith honest next steps — no pressure.",X(120),540,X(820),F(34),{colorRole:"muted",font:BF,trole:"body"}));
+    const slug=topicSlug(topic);
+    objs.push(T("Email","hello@"+slug+".com",X(1160),330,X(660),F(36),{colorRole:"onBase",bold:true,font:HF}));
+    objs.push(T("Phone","+1 (555) 010-2030",X(1160),410,X(660),F(36),{colorRole:"onBase",font:HF}));
+    objs.push(T("Web","www."+slug+".com",X(1160),490,X(660),F(36),{colorRole:"onBase",font:HF}));
+    objs.push(R("CTA button",X(1160),620,X(420),96,{fillRole:"accent",radius:48}));
+    objs.push(T("CTA text","Get in Touch",X(1160),646,X(420),F(36),{colorRole:"onAccent",bold:true,align:"center",font:HF}));
+    objs.push(T("Footer",topic+" · 2026",X(1160),980,X(660),F(24),{colorRole:"onBase",font:BF,locked:true}));
+    return {type,label:"Contact",objects:objs};
+  }
+
+  /* fallback: generic content */
+  return composeSlide("content",idx,over);
+}
+
+/* =====================================================================
+   Prompt parser — deterministic, local, honest about unknown words.
+   Colour roles: first colour named = theme base, second = accent.
+   Sections compose in the order the prompt names them.
+   ===================================================================== */
+const SECTION_WORDS=[
+  ["title slide","title"],["title","title"],["agenda","agenda"],["about us","about"],["about","about"],
+  ["services","services"],["service","services"],["features","services"],
+  ["statistics","stats"],["stats","stats"],["numbers","stats"],["metrics","stats"],
+  ["chart","chart"],["graph","chart"],["data","chart"],
+  ["timeline","timeline"],["roadmap","timeline"],["history","timeline"],
+  ["team","team"],["pricing","pricing"],["prices","pricing"],["price","pricing"],["plans","pricing"],
+  ["testimonial","testimonial"],["testimonials","testimonial"],["review","testimonial"],["reviews","testimonial"],
+  ["quote","quote"],["gallery","gallery"],["projects","gallery"],["work","gallery"],
+  ["divider","section"],["section","section"],["contact","contact"],["closing","contact"],["thank you","contact"]
+];
+const PURPOSE_WORDS=[
+  ["pitch deck","pitch"],["pitch","pitch"],["investor","pitch"],["fundraising","pitch"],
+  ["marketing","marketing"],["education","education"],["course","education"],["lesson","education"],["teaching","education"],
+  ["webinar","webinar"],["workshop","webinar"],["portfolio","portfolio"],["personal brand","portfolio"],
+  ["business report","report"],["annual report","report"],["report","report"],["quarterly","report"]
+];
+const NUM_WORDS={five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,eighteen:18,twenty:20};
+const STOPWORDS=new Set(("a an the and or of with for in on to from slide slides deck presentation presentations powerpoint ppt keynote google template templates design designs please make makes making create creates creating generate give me my it its this that very really just by as at be is are was were do does done want wants like such other more most much many over under into onto per each all any some no not about using use used theme color colors colour colours style styled look looking modern clean professional simple deck\u2019s").split(" "));
+function titleCase(s){return s.replace(/\b\w/g,c=>c.toUpperCase())}
+function parsePromptText(raw){
+  const out={sections:[],points:[],chips:[],unknown:[]};
+  let orig=String(raw||"");
+  /* ---- labels first (their values may be quoted), then bare quotes ---- */
+  const labels={};
+  const labelRe=/(title|subtitle|sub|heading|kicker|point\s*[1-4])\s*:\s*("[^"]{1,120}"|[^,;\n]+)/gi;
+  orig=orig.replace(labelRe,(m,k,v)=>{labels[k.toLowerCase().replace(/\s+/g,"")]=v.trim().replace(/^["\u201C]|["\u201D]$/g,"");return " "});
+  const quotes=[];
+  orig=orig.replace(/["\u201C]([^"\u201D]{1,120})["\u201D]/g,(m,q)=>{quotes.push(q.trim());return " "});
+  if(labels.title){out.titleText=labels.title;out.chips.push("title: "+labels.title)}
+  else if(quotes.length){out.titleText=quotes[0];out.chips.push("title: "+quotes[0])}
+  if(labels.subtitle||labels.sub){out.subtitleText=labels.subtitle||labels.sub;out.chips.push("subtitle set")}
+  else if(labels.title&&quotes.length){out.subtitleText=quotes[0];out.chips.push("subtitle set")}
+  else if(!labels.title&&quotes.length>1){out.subtitleText=quotes[1];out.chips.push("subtitle set")}
+  for(let i=1;i<=4;i++){if(labels["point"+i])out.points.push([labels["point"+i],""])}
+  if(out.points.length)out.chips.push(out.points.length+" labelled points");
+  if(labels.heading)out.heading=labels.heading;
+  if(labels.kicker)out.kicker=labels.kicker;
+
+  let text=" "+orig.toLowerCase().replace(/\s+/g," ")+" ";
+  const mark=label=>{if(!out.chips.includes(label))out.chips.push(label)};
+  /* ---- topic: "for a coffee startup" ---- */
+  const tm=text.match(/\bfor\s+(?:a\s+|an\s+|the\s+)?([a-z][a-z0-9&' -]{1,34}?)(?=,|\.|$|\bwith\b|\bin\b|\busing\b|\bcolou?rs?\b|\bstyle\b|\bslides?\b)/);
+  if(tm){out.topic=titleCase(tm[1].trim());mark("topic: "+out.topic)}
+  if(!out.topic){const ab=text.match(/\babout\s+([a-z][a-z0-9&' -]{1,30}?)(?=,|\.|$|\bslides?\b)/);if(ab){out.topic=titleCase(ab[1].trim());mark("topic: "+out.topic)}}
+  /* ---- hex colours, in order ---- */
+  const hexes=[];
+  text=text.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g,(m,h)=>{hexes.push(normHex(h));return " "});
+  /* ---- named colours, in order of appearance ---- */
+  const found=[];
+  for(const w of COLOR_WORDS){
+    let idx=text.indexOf(" "+w+" ");
+    if(idx<0)idx=text.indexOf(" "+w+",");
+    if(idx>=0){found.push({w,hex:NAMED_COLORS[w],idx});text=text.split(w).join(" ")}
+  }
+  found.sort((a,b)=>a.idx-b.idx);
+  const namedHexes=found.map(f=>f.hex);
+  found.forEach(f=>mark("colour: "+f.w));
+  const allHexes=hexes.concat(namedHexes);
+  if(allHexes.length){out.base=allHexes[0];mark("theme base "+allHexes[0]);if(allHexes[1]){out.accent=allHexes[1];mark("accent "+allHexes[1])}}
+  /* ---- purpose ---- */
+  for(const [w,p] of PURPOSE_WORDS){
+    if(text.includes(" "+w+" ")||text.includes(" "+w+",")){out.purpose=p;mark("purpose: "+PURPOSE_LABEL[p]);text=text.split(w).join(" ");break}
+  }
+  /* ---- format ---- */
+  if(/\b4\s*[:x×by]\s*3\b/.test(text)||text.includes(" 4:3 ")){out.fmt="4:3";mark("format 4:3");text=text.replace(/4\s*[:x×by]\s*3/g," ")}
+  else if(/\b16\s*[:x×by]\s*9\b/.test(text)||text.includes("widescreen")){out.fmt="16:9";mark("format 16:9");text=text.replace(/16\s*[:x×by]\s*9/g," ")}
+  /* ---- slide count ---- */
+  const cm=text.match(/(\d{1,2})\s*-?\s*slides?\b/);
+  if(cm){out.count=clamp(parseInt(cm[1],10),1,40);mark(out.count+" slides");text=text.replace(cm[0]," ")}
+  else{for(const [w,n] of Object.entries(NUM_WORDS)){if(text.includes(" "+w+" slides")){out.count=n;mark(n+" slides");text=text.split(w+" slides").join(" ");break}}}
+  /* ---- style + dark ---- */
+  for(const st of ["corporate","minimal","bold","elegant","playful"]){
+    if(text.includes(" "+st+" ")||text.includes(" "+st+",")){out.style=st;mark("style: "+st);text=text.split(st).join(" ");break}
+  }
+  if(/\bdark\b/.test(text)){out.dark=true;mark("dark theme");text=text.replace(/\bdark\b/g," ")}
+  if(/\blight\b/.test(text)){out.dark=false;text=text.replace(/\blight\b/g," ")}
+  /* ---- sections, in prompt order ---- */
+  text=text.replace(/[,;.]/g," ");
+  const hits=[];
+  for(const [w,t] of SECTION_WORDS){
+    let from=0;
+    while(true){
+      const idx=text.indexOf(" "+w+" ",from);
+      if(idx<0)break;
+      hits.push({idx,type:t,word:w});
+      from=idx+w.length;
+    }
+  }
+  hits.sort((a,b)=>a.idx-b.idx);
+  const seenType=new Set();
+  for(const h of hits){
+    text=text.split(h.word).join(" ");
+    if(h.type==="content")continue;
+    if(seenType.has(h.type))continue;
+    seenType.add(h.type);
+    out.sections.push({type:h.type});
+  }
+  /* problem / solution are content slides with fixed headings */
+  const probIdx=(" "+orig.toLowerCase()).indexOf(" problem");
+  const solIdx=(" "+orig.toLowerCase()).indexOf(" solution");
+  const ps=[];
+  if(probIdx>=0)ps.push({idx:probIdx,type:"content",heading:"The Problem"});
+  if(solIdx>=0)ps.push({idx:solIdx,type:"content",heading:"Our Solution"});
+  if(ps.length){
+    ps.sort((a,b)=>a.idx-b.idx);
+    /* insert at the position their words appear relative to typed sections:
+       simpler and deterministic — after the title slide if present, else first */
+    const insertAt=out.sections.length&&out.sections[0].type==="title"?1:0;
+    ps.forEach((s,i)=>out.sections.splice(insertAt+i,0,{type:s.type,heading:s.heading}));
+    mark("problem/solution slides");
+  }
+  if(out.sections.length)mark("sections: "+out.sections.map(s=>s.type).join(", "));
+  /* ---- fonts named anywhere ---- */
+  const lowText=" "+orig.toLowerCase()+" ";
+  const sortedFonts=GFONT_LIST.slice().sort((a,b)=>b.name.length-a.name.length);
+  for(const f of sortedFonts){
+    const needle=" "+f.name.toLowerCase()+" ";
+    const idx=lowText.indexOf(needle);
+    if(idx>=0){
+      const before=lowText.slice(Math.max(0,idx-14),idx);
+      if(/body/.test(before)){out.bodyFont=f.name;mark("body font: "+f.name)}
+      else{out.headingFont=f.name;mark("heading font: "+f.name)}
+      if(out.headingFont&&out.bodyFont)break;
+    }
+  }
+  /* ---- honest unknown words ---- */
+  const leftovers=text.replace(/[^a-z\s]/g," ").split(/\s+/).filter(Boolean);
+  const unk=[];
+  for(const w of leftovers){
+    if(STOPWORDS.has(w)||w.length<3)continue;
+    if(!unk.includes(w))unk.push(w);
+  }
+  out.unknown=unk.slice(0,8);
+  return out;
+}
+const PURPOSE_BASE={pitch:"#16275c",marketing:"#6d28d9",education:"#14532d",webinar:"#0f766e",portfolio:"#2b2f36",report:"#1e3a8a"};
+function buildDeckFromParse(p){
+  state.purpose=p.purpose||state.purpose;
+  state.style=p.style||state.style;
+  state.dark=p.dark!==undefined?p.dark:false;
+  if(p.fmt)state.fmt=p.fmt;
+  if(p.titleText)state.topic=p.titleText;
+  else if(p.topic)state.topic=p.topic;
+  const base=p.base||PURPOSE_BASE[state.purpose];
+  state.theme=deriveTheme(base,p.accent||null,state.dark);
+  const fonts=STYLE_FONTS[state.style];
+  state.headingFont=p.headingFont||fonts.heading;
+  state.bodyFont=p.bodyFont||fonts.body;
+  /* sections: 3+ distinct named types replace the default sequence (in
+     prompt order); fewer named sections are inserted into the purpose
+     defaults after the title slide. A deck always opens with a title
+     slide unless the prompt placed one itself. */
+  let secs;
+  if(p.sections&&p.sections.length){
+    const distinct=new Set(p.sections.map(s=>s.type));
+    if(distinct.size>=3){
+      secs=p.sections.slice();
+      if(!secs.some(s=>s.type==="title"))secs.unshift({type:"title"});
+    }else{
+      secs=PURPOSE_DEFAULTS[state.purpose].map(t=>({type:t}));
+      let at=secs.length&&secs[0].type==="title"?1:0;
+      for(const s of p.sections){
+        if(s.type==="title")continue;
+        secs.splice(at,0,Object.assign({},s));at++;
+      }
+    }
+  }else{
+    secs=PURPOSE_DEFAULTS[state.purpose].map(t=>({type:t}));
+  }
+  if(p.count){
+    if(secs.length>p.count)secs=secs.slice(0,p.count);
+    while(secs.length<p.count){
+      const at=secs.length&&secs[secs.length-1].type==="contact"?secs.length-1:secs.length;
+      secs.splice(at,0,{type:"content"});
+    }
+  }
+  oidc=0;
+  let contentVi=0;
+  state.slides=secs.map((s,i)=>{
+    const over={};
+    if(s.type==="content"&&!(p.points&&p.points.length))over.variant=contentVi++;
+    if(s.type==="title"){over.titleText=p.titleText;over.subtitleText=p.subtitleText}
+    if(s.heading)over.heading=s.heading;
+    if(p.kicker&&(s.type==="content"))over.kicker=p.kicker;
+    if(p.heading&&(s.type==="content"||s.type==="about"))over.heading=p.heading;
+    if(p.points.length&&(s.type==="content"||s.type==="agenda"))over.points=p.points;
+    return composeSlide(s.type,i,over);
+  });
+  state.cur=0;state.sel=null;
+  state.fileName=topicSlug(state.topic)+"-"+state.purpose+"-deck";
+  buildMetadata();
+  pushHistory(true);
+}
+
+/* =====================================================================
+   Refine — edits the CURRENT deck; only the named aspect changes.
+   ===================================================================== */
+function refineColour(text){
+  let m=text.match(/#([0-9a-f]{6}|[0-9a-f]{3})\b/i);
+  if(m)return normHex(m[1]);
+  const t=" "+text.toLowerCase()+" ";
+  for(const w of COLOR_WORDS){if(t.includes(" "+w+" ")||t.includes(" "+w+","))return NAMED_COLORS[w]}
+  return null;
+}
+function parseRefine(raw){
+  const text=" "+String(raw||"").toLowerCase().replace(/\s+/g," ")+" ";
+  const changes=[];
+  /* colour changes */
+  const col=refineColour(text);
+  if(col){
+    if(/\baccent\b|\bhighlight\b/.test(text)){
+      state.theme=deriveTheme(state.theme.base,col,state.dark);
+      changes.push("accent → "+col);
+    }else if(/\bbackground\b|\bbase\b|\btheme\b|\bmain\b/.test(text)){
+      state.theme=deriveTheme(col,state.theme.accent,state.dark);
+      changes.push("theme base → "+col);
+    }else if(/\bmake it\b|\bchange to\b|\bturn it\b|\bgo\b/.test(text)){
+      state.theme=deriveTheme(col,state.theme.accent,state.dark);
+      changes.push("theme base → "+col);
+    }
+  }
+  /* dark / light */
+  if(/\bdarker\b/.test(text)){state.theme=deriveTheme(shade(state.theme.base,-0.05),state.theme.accent,state.dark);changes.push("base darkened")}
+  if(/\blighter\b/.test(text)){state.theme=deriveTheme(shade(state.theme.base,0.05),state.theme.accent,state.dark);changes.push("base lightened")}
+  if(/\bmake it dark\b|\bdark theme\b|\bdark mode\b/.test(text)){state.dark=true;state.theme=deriveTheme(state.theme.base,state.theme.accent,true);changes.push("dark theme on")}
+  if(/\blight theme\b|\blight mode\b|\bmake it light\b/.test(text)){state.dark=false;state.theme=deriveTheme(state.theme.base,state.theme.accent,false);changes.push("dark theme off")}
+  /* title size */
+  const scaleTrole=(trole,f,label)=>{
+    let n=0;
+    state.slides.forEach(s=>s.objects.forEach(o=>{if(o.kind==="text"&&o.trole===trole){o.size=Math.round(o.size*f);o.h=Math.round(o.h*f);n++}}));
+    if(n)changes.push(label);
+  };
+  if(/\bbigger titles\b|\blarger titles\b|\bbigger headings\b|\blarger headings\b/.test(text))scaleTrole("title",1.15,"titles ×1.15");
+  if(/\bsmaller titles\b|\bsmaller headings\b/.test(text))scaleTrole("title",0.87,"titles ×0.87");
+  if(/\bbigger text\b|\blarger text\b/.test(text)){
+    state.slides.forEach(s=>s.objects.forEach(o=>{if(o.kind==="text"){o.size=Math.round(o.size*1.1);o.h=Math.round(o.h*1.1)}}));
+    changes.push("all text ×1.1");
+  }
+  /* add / remove slides */
+  const typeForWord=w=>{
+    for(const [word,t] of SECTION_WORDS)if(word===w)return t;
+    return null;
+  };
+  const addM=text.match(/\badd\s+(?:a\s+|an\s+)?([a-z]+)\s+slide\b/);
+  if(addM){const t=typeForWord(addM[1]);if(t){const s=composeSlide(t,state.cur+1,{});state.slides.splice(state.cur+1,0,s);changes.push("added "+t+" slide")}}
+  const rmM=text.match(/\b(?:remove|delete)\s+(?:the\s+)?([a-z]+)\s+slide\b/);
+  if(rmM){const t=typeForWord(rmM[1]);if(t&&state.slides.length>1){const i=state.slides.findIndex(s=>s.type===t);if(i>=0){state.slides.splice(i,1);state.cur=clamp(state.cur,0,state.slides.length-1);changes.push("removed "+t+" slide")}}}
+  /* font change */
+  const sortedFonts=GFONT_LIST.slice().sort((a,b)=>b.name.length-a.name.length);
+  for(const f of sortedFonts){
+    if(text.includes(" "+f.name.toLowerCase()+" ")){
+      if(/\bbody\b/.test(text)){state.bodyFont=f.name;changes.push("body font → "+f.name)}
+      else{state.headingFont=f.name;changes.push("heading font → "+f.name)}
+      break;
+    }
+  }
+  return changes;
+}
+
+/* =====================================================================
+   Metadata — title, description, exactly 45 keywords.
+   ===================================================================== */
+const KW_POOL=["presentation template","powerpoint template","slides template","keynote template","google slides template","business presentation","pitch deck template","slide deck","presentation design","corporate presentation","modern presentation","minimal presentation","creative presentation","professional slides","business slides","marketing presentation","startup pitch","investor deck","company profile","business proposal","project proposal","annual report presentation","quarterly review","sales presentation","product presentation","service presentation","portfolio presentation","education presentation","course slides","webinar slides","training presentation","workshop slides","conference presentation","seminar slides","infographic slides","data presentation","chart slides","timeline slides","team slides","pricing slides","agenda slides","title slides","section divider","editable slides","customizable template","16x9 presentation","widescreen slides","presentation background","slide layout","business template","startup template","agency presentation","consulting presentation","finance presentation","technology presentation","real estate presentation","medical presentation","fashion presentation","food presentation","travel presentation"];
+function buildKeywords(){
+  const words=[];
+  const add=w=>{w=String(w).toLowerCase().trim();if(w&&!words.includes(w))words.push(w)};
+  add(state.topic);
+  add(PURPOSE_LABEL[state.purpose]);
+  add(state.style+" presentation");
+  add(state.dark?"dark presentation":"");
+  state.slides.forEach(s=>add(SECTION_LABEL[s.type]+" slides"));
+  for(const w of KW_POOL){if(words.length>=45)break;add(w)}
+  let i=2;
+  while(words.length<45)add("presentation template "+(i++));
+  return words.slice(0,45);
+}
+function buildMetadata(){
+  const p=PURPOSE_LABEL[state.purpose];
+  state.meta.title=state.topic+" — "+p+" Template ("+state.slides.length+" Slides, "+state.fmt+")";
+  state.meta.description="A "+state.slides.length+"-slide "+state.style+" "+p.toLowerCase()+" template for "+state.topic+", in "+state.fmt+". Fully editable PowerPoint deck: real text and shapes, consistent theme colours and fonts, with title, content, data and closing slide layouts ready to customise.";
+  state.meta.keywords=buildKeywords();
+}
+function csvText(){
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  return "filename,title,description,keywords\n"+[state.fileName+".pptx",state.meta.title,state.meta.description,state.meta.keywords.join(", ")].map(q).join(",")+"\n";
+}
+
+/* =====================================================================
+   Rendering — one object list → stage SVG, PNG, PDF and PPTX.
+   ===================================================================== */
+function resolveFill(o){
+  if(o.fillRole)return state.theme[o.fillRole]||o.fill||"#000000";
+  return o.fill||"none";
+}
+function resolveColor(o){
+  if(o.colorRole)return state.theme[o.colorRole]||o.color||"#000000";
+  return o.color||state.theme.ink;
+}
+function objFont(o){return o.font||(o.trole==="title"||o.trole==="kicker"?state.headingFont:state.bodyFont)}
+function slideSVG(slide,opts){
+  opts=opts||{};
+  const {W,H}=dims();
+  const parts=[];
+  parts.push('<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="'+state.theme.bg+'"/>');
+  for(const o of slide.objects){
+    if(o.hidden)continue;
+    const rot=o.rot?' transform="rotate('+o.rot+" "+(o.x+o.w/2)+" "+(o.y+o.h/2)+')"':"";
+    const cls=opts.interactive?' class="obj'+(o.locked?" locked":"")+'" data-id="'+o.id+'"':"";
+    let inner="";
+    if(o.kind==="rect"){
+      inner='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" rx="'+(o.radius||0)+'" fill="'+resolveFill(o)+'" fill-opacity="'+o.op+'"'+(o.stroke?' stroke="'+o.stroke+'" stroke-width="'+o.strokeW+'"':"")+'/>';
+    }else if(o.kind==="circle"){
+      inner='<ellipse cx="'+(o.x+o.w/2)+'" cy="'+(o.y+o.h/2)+'" rx="'+(o.w/2)+'" ry="'+(o.h/2)+'" fill="'+resolveFill(o)+'" fill-opacity="'+o.op+'"'+(o.stroke?' stroke="'+o.stroke+'" stroke-width="'+o.strokeW+'"':"")+'/>';
+    }else if(o.kind==="text"){
+      const anchor=o.align==="center"?"middle":o.align==="right"?"end":"start";
+      const tx=o.align==="center"?o.x+o.w/2:o.align==="right"?o.x+o.w:o.x;
+      const lines=String(o.text).split("\n");
+      let tsp="";
+      lines.forEach((ln,i)=>{tsp+='<tspan x="'+tx+'" dy="'+(i===0?0:o.size*1.28)+'">'+escXml(ln)+'</tspan>'});
+      inner='<text x="'+tx+'" y="'+(o.y+o.size*0.98)+'" font-family="\''+escXml(objFont(o))+'\',sans-serif" font-size="'+o.size+'" font-weight="'+(o.bold?700:400)+'" fill="'+resolveColor(o)+'" fill-opacity="'+o.op+'" text-anchor="'+anchor+'"'+(o.ls?' letter-spacing="'+o.ls+'"':"")+">"+tsp+"</text>";
+    }else if(o.kind==="bars"){
+      const vals=o.data.values,labels=o.data.labels||[];
+      const max=Math.max.apply(null,vals.concat([100]));
+      const baseY=o.y+o.h-46, plotH=o.h-110;
+      const n=vals.length, slot=o.w/n, bw=slot*0.52;
+      let s='<line x1="'+o.x+'" y1="'+baseY+'" x2="'+(o.x+o.w)+'" y2="'+baseY+'" stroke="'+state.theme.muted+'" stroke-width="3"/>';
+      vals.forEach((v,i)=>{
+        const bh=plotH*v/max, bx=o.x+slot*i+(slot-bw)/2, by=baseY-bh;
+        const role=i%2? "base":(o.fillRole||"accent");
+        s+='<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" rx="6" fill="'+(state.theme[role]||state.theme.accent)+'" fill-opacity="'+o.op+'"/>';
+        s+='<text x="'+(bx+bw/2)+'" y="'+(by-14)+'" font-family="\''+escXml(state.bodyFont)+'\',sans-serif" font-size="30" font-weight="700" fill="'+state.theme.ink+'" text-anchor="middle">'+v+'</text>';
+        if(labels[i])s+='<text x="'+(bx+bw/2)+'" y="'+(baseY+38)+'" font-family="\''+escXml(state.bodyFont)+'\',sans-serif" font-size="26" fill="'+state.theme.muted+'" text-anchor="middle">'+escXml(labels[i])+'</text>';
+      });
+      inner=s;
+    }else if(o.kind==="image"){
+      const cx=o.x+o.w/2, cy=o.y+o.h/2;
+      inner='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" rx="14" fill="'+resolveFill(o)+'" fill-opacity="'+o.op+'" stroke="'+(o.stroke||"#98a0ad")+'" stroke-width="'+(o.strokeW||3)+'" stroke-dasharray="14 10"/>'
+        +'<line x1="'+o.x+'" y1="'+o.y+'" x2="'+(o.x+o.w)+'" y2="'+(o.y+o.h)+'" stroke="'+(o.stroke||"#98a0ad")+'" stroke-width="2" opacity="0.5"/>'
+        +'<line x1="'+(o.x+o.w)+'" y1="'+o.y+'" x2="'+o.x+'" y2="'+(o.y+o.h)+'" stroke="'+(o.stroke||"#98a0ad")+'" stroke-width="2" opacity="0.5"/>'
+        +'<text x="'+cx+'" y="'+(cy+12)+'" font-family="\''+escXml(state.bodyFont)+'\',sans-serif" font-size="34" font-weight="700" letter-spacing="6" fill="'+state.theme.muted+'" text-anchor="middle">'+escXml(o.text||"IMAGE")+'</text>';
+    }
+    parts.push("<g"+cls+rot+">"+inner+"</g>");
+  }
+  const style=opts.fontCSS?"<style>"+opts.fontCSS+"</style>":"";
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+" "+H+'">'+style+parts.join("")+"</svg>";
+}
+async function renderSlidePNG(slide,scale){
+  const {W,H}=dims();
+  const fonts=new Set([state.headingFont,state.bodyFont]);
+  slide.objects.forEach(o=>{if(o.kind==="text")fonts.add(objFont(o))});
+  const css=await embeddedFontCSS(Array.from(fonts));
+  const svg=slideSVG(slide,{fontCSS:css});
+  const img=new Image();
+  const url="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+  await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
+  const c=document.createElement("canvas");
+  c.width=Math.round(W*scale);c.height=Math.round(H*scale);
+  const ctx=c.getContext("2d");
+  ctx.drawImage(img,0,0,c.width,c.height);
+  return c;
+}
+function canvasToBlob(c,type){
+  return new Promise(res=>c.toBlob(res,type||"image/png"));
+}
+
+/* =====================================================================
+   History (undo / redo)
+   ===================================================================== */
+let histStack=[],histIdx=-1;
+function snapshot(){
+  return JSON.stringify({fmt:state.fmt,purpose:state.purpose,style:state.style,dark:state.dark,topic:state.topic,
+    theme:state.theme,headingFont:state.headingFont,bodyFont:state.bodyFont,slides:state.slides,cur:state.cur,
+    fileName:state.fileName,meta:state.meta,seed:state.seed});
+}
+function pushHistory(reset){
+  if(reset){histStack=[];histIdx=-1}
+  const s=snapshot();
+  if(histStack[histIdx]===s)return;
+  histStack=histStack.slice(0,histIdx+1);
+  histStack.push(s);
+  if(histStack.length>80)histStack.shift();
+  histIdx=histStack.length-1;
+  syncUndoBtns();
+}
+function restoreSnapshot(s){
+  const d=JSON.parse(s);
+  Object.assign(state,d);
+  state.sel=null;
+  let mx=0;
+  state.slides.forEach(sl=>sl.objects.forEach(o=>{const n=parseInt(String(o.id).slice(1),10);if(n>mx)mx=n}));
+  oidc=mx;
+  renderAll();syncThemeUI();syncMetaUI();
+}
+function syncUndoBtns(){
+  $("undoBtn").disabled=histIdx<=0;
+  $("redoBtn").disabled=histIdx>=histStack.length-1;
+}
+
+/* =====================================================================
+   UI rendering
+   ===================================================================== */
+const svgEl=$("slideSvg");
+function renderStage(){
+  const slide=curSlide();
+  const {W,H}=dims();
+  svgEl.setAttribute("viewBox","0 0 "+W+" "+H);
+  if(!slide){svgEl.innerHTML="";return}
+  svgEl.innerHTML=slideSVG(slide,{interactive:true}).replace(/^<svg[^>]*>/,"").replace(/<\/svg>$/,"");
+  if(state.sel){
+    const o=findObj(slide,state.sel);
+    if(o&&!o.hidden){
+      const g=document.createElementNS("http://www.w3.org/2000/svg","g");
+      const rot=o.rot?' transform="rotate('+o.rot+" "+(o.x+o.w/2)+" "+(o.y+o.h/2)+')"':"";
+      g.innerHTML='<rect class="sel-box" x="'+(o.x-6)+'" y="'+(o.y-6)+'" width="'+(o.w+12)+'" height="'+(o.h+12)+'"/>'
+        +'<rect class="sel-handle" data-handle="se" x="'+(o.x+o.w-4)+'" y="'+(o.y+o.h-4)+'" width="22" height="22" rx="4"/>';
+      g.setAttribute("transform",o.rot?("rotate("+o.rot+" "+(o.x+o.w/2)+" "+(o.y+o.h/2)+")"):"");
+      svgEl.appendChild(g);
+    }
+  }
+  $("stageTitle").textContent="Slide "+(state.cur+1)+" — "+slide.label;
+  $("stageMeta").textContent=state.slides.length+" slides · "+PURPOSE_LABEL[state.purpose]+" · "+state.style+(state.dark?" · dark":"");
+  $("sizeChip").textContent=state.fmt+" · "+W+" × "+H+" · "+state.slides.length+" slides";
+  $("stageSize").textContent=W+" × "+H+" design · exports at 2× ("+(W*2)+" × "+(H*2)+")";
+}
+function renderThumbs(){
+  const box=$("thumbs");box.innerHTML="";
+  state.slides.forEach((s,i)=>{
+    const b=document.createElement("button");
+    b.type="button";b.className="thumb"+(i===state.cur?" sel":"");
+    b.innerHTML=slideSVG(s)+'<span class="tnum">'+(i+1)+". "+escXml(SECTION_LABEL[s.type]||s.type)+"</span>";
+    b.addEventListener("click",()=>{state.cur=i;state.sel=null;renderAll()});
+    box.appendChild(b);
+  });
+}
+function renderSlideList(){
+  const ul=$("slideList");ul.innerHTML="";
+  $("slideCountHint").textContent=state.slides.length+" slides";
+  state.slides.forEach((s,i)=>{
+    const li=document.createElement("li");
+    li.className="slide-item"+(i===state.cur?" sel":"");
+    li.innerHTML='<div class="slide-top"><span class="slide-num">'+(i+1)+'</span><span class="slide-name">'+escXml(s.label)+'</span></div>'
+      +'<div class="layer-sub">'
+      +'<button class="lbtn" data-a="up" title="Move up">↑</button>'
+      +'<button class="lbtn" data-a="down" title="Move down">↓</button>'
+      +'<button class="lbtn" data-a="dup" title="Duplicate slide">⧉</button>'
+      +'<button class="lbtn danger" data-a="del" title="Delete slide">✕</button></div>';
+    li.addEventListener("click",e=>{
+      const a=e.target.getAttribute&&e.target.getAttribute("data-a");
+      if(a){
+        e.stopPropagation();
+        if(a==="del"&&state.slides.length>1){state.slides.splice(i,1);state.cur=clamp(state.cur,0,state.slides.length-1)}
+        else if(a==="dup"){const c=JSON.parse(JSON.stringify(s));c.objects.forEach(o=>{o.id="o"+(++oidc)});state.slides.splice(i+1,0,c);state.cur=i+1}
+        else if(a==="up"&&i>0){const t=state.slides[i-1];state.slides[i-1]=s;state.slides[i]=t;state.cur=i-1}
+        else if(a==="down"&&i<state.slides.length-1){const t=state.slides[i+1];state.slides[i+1]=s;state.slides[i]=t;state.cur=i+1}
+        else return;
+        state.sel=null;pushHistory();renderAll();return;
+      }
+      state.cur=i;state.sel=null;renderAll();
+    });
+    ul.appendChild(li);
+  });
+}
+function renderLayers(){
+  const ul=$("layerList");ul.innerHTML="";
+  const slide=curSlide();
+  if(!slide)return;
+  const items=slide.objects.slice().reverse();
+  for(const o of items){
+    const li=document.createElement("li");
+    li.className="layer-item"+(o.id===state.sel?" sel":"");
+    li.innerHTML='<div class="layer-top"><span class="layer-name">'+escXml(o.name)+'</span><span class="layer-kind">'+o.kind+'</span>'
+      +'<button class="lbtn'+(o.hidden?" off":"")+'" data-a="vis" title="Show / hide">'+(o.hidden?"○":"👁")+'</button>'
+      +'<button class="lbtn'+(o.locked?"":" off")+'" data-a="lock" title="Lock / unlock">🔒</button></div>'
+      +'<div class="layer-sub">'
+      +'<button class="lbtn" data-a="up" title="Bring forward">↑</button>'
+      +'<button class="lbtn" data-a="down" title="Send backward">↓</button>'
+      +'<button class="lbtn" data-a="dup" title="Duplicate">⧉</button>'
+      +'<button class="lbtn danger" data-a="del" title="Delete">✕</button></div>';
+    li.addEventListener("click",e=>{
+      const a=e.target.getAttribute&&e.target.getAttribute("data-a");
+      const idx=slide.objects.indexOf(o);
+      if(a){
+        e.stopPropagation();
+        if(a==="vis")o.hidden=!o.hidden;
+        else if(a==="lock")o.locked=!o.locked;
+        else if(a==="dup"){const c=JSON.parse(JSON.stringify(o));c.id="o"+(++oidc);c.x+=24;c.y+=24;slide.objects.splice(idx+1,0,c);state.sel=c.id}
+        else if(a==="del"){if(o.name==="Background"&&o.kind==="rect")return;slide.objects.splice(idx,1);if(state.sel===o.id)state.sel=null}
+        else if(a==="up"&&idx<slide.objects.length-1){slide.objects.splice(idx,1);slide.objects.splice(idx+1,0,o)}
+        else if(a==="down"&&idx>0){slide.objects.splice(idx,1);slide.objects.splice(idx-1,0,o)}
+        else return;
+        pushHistory();renderAll();return;
+      }
+      state.sel=o.id;renderAll();
+    });
+    ul.appendChild(li);
+  }
+}
+function renderDetails(){
+  const slide=curSlide();
+  const o=slide?findObj(slide,state.sel):null;
+  $("detailsSection").hidden=!o;
+  $("noSelHint").hidden=!!o;
+  if(!o)return;
+  $("detailKind").textContent=o.kind;
+  $("dTextField").style.display=(o.kind==="text"||o.kind==="image")?"":"none";
+  $("dSizeField").style.display=o.kind==="text"?"":"none";
+  $("dFontField").style.display=o.kind==="text"?"":"none";
+  $("dBoldRow").style.display=o.kind==="text"?"":"none";
+  if(document.activeElement!==$("dText"))$("dText").value=o.text||"";
+  const set=(id,v)=>{if(document.activeElement!==$(id))$(id).value=v};
+  set("dX",Math.round(o.x));set("dY",Math.round(o.y));set("dW",Math.round(o.w));set("dH",Math.round(o.h));
+  set("dRot",Math.round(o.rot||0));set("dOp",Math.round((o.op==null?1:o.op)*100));set("dSize",o.size||40);
+  const col=o.kind==="text"?resolveColor(o):resolveFill(o);
+  if(/^#[0-9a-f]{6}$/i.test(col)){$("dFill").value=col;if(document.activeElement!==$("dFillHex"))$("dFillHex").value=col}
+  $("dBold").checked=!!o.bold;
+  if(document.activeElement!==$("dFontSearch"))$("dFontSearch").value=o.kind==="text"?objFont(o):"";
+}
+function renderAll(){renderStage();renderThumbs();renderSlideList();renderLayers();renderDetails()}
+function syncThemeUI(){
+  $("baseCol").value=state.theme.base;$("baseHex").value=state.theme.base;
+  $("accentCol").value=state.theme.accent;$("accentHex").value=state.theme.accent;
+  $("purposeSel").value=state.purpose;$("formatSel").value=state.fmt;$("styleSel").value=state.style;
+  $("darkChk").checked=state.dark;
+  $("headingFontSearch").value=state.headingFont;$("bodyFontSearch").value=state.bodyFont;
+  $("fileName").value=state.fileName;
+}
+function syncMetaUI(){
+  $("metaTitle").value=state.meta.title;
+  $("metaDesc").value=state.meta.description;
+  $("metaKw").value=state.meta.keywords.join(", ");
+  $("kwCount").innerHTML="— <b>"+state.meta.keywords.length+"</b> / 45";
+}
+
+/* =====================================================================
+   Stage interaction — select, drag-move, corner-handle resize.
+   ===================================================================== */
+function svgPoint(evt){
+  const pt=svgEl.createSVGPoint();pt.x=evt.clientX;pt.y=evt.clientY;
+  const m=svgEl.getScreenCTM();if(!m)return{x:0,y:0};
+  return pt.matrixTransform(m.inverse());
+}
+let drag=null;
+svgEl.addEventListener("pointerdown",e=>{
+  const slide=curSlide();if(!slide)return;
+  const p=svgPoint(e);
+  if(e.target.getAttribute&&e.target.getAttribute("data-handle")&&state.sel){
+    const o=findObj(slide,state.sel);
+    if(o&&!o.locked){drag={mode:"resize",o,sx:p.x,sy:p.y,ow:o.w,oh:o.h,moved:false};svgEl.setPointerCapture(e.pointerId);e.preventDefault()}
+    return;
+  }
+  const g=e.target.closest?e.target.closest(".obj"):null;
+  if(g){
+    const o=findObj(slide,g.getAttribute("data-id"));
+    if(!o)return;
+    state.sel=o.id;renderAll();
+    if(!o.locked){drag={mode:"move",o,dx:p.x-o.x,dy:p.y-o.y,moved:false};svgEl.setPointerCapture(e.pointerId);e.preventDefault()}
+  }else{state.sel=null;renderAll()}
+});
+svgEl.addEventListener("pointermove",e=>{
+  if(!drag)return;
+  const p=svgPoint(e);
+  if(drag.mode==="move"){
+    drag.o.x=Math.round(p.x-drag.dx);drag.o.y=Math.round(p.y-drag.dy);drag.moved=true;
+  }else{
+    drag.o.w=Math.max(8,Math.round(drag.ow+(p.x-drag.sx)));
+    drag.o.h=Math.max(8,Math.round(drag.oh+(p.y-drag.sy)));
+    drag.moved=true;
+  }
+  renderStage();renderDetails();
+});
+svgEl.addEventListener("pointerup",()=>{
+  if(drag&&drag.moved){pushHistory()}
+  drag=null;renderAll();
+});
+
+/* =====================================================================
+   Exports
+   ===================================================================== */
+function setStatus(msg,busy){
+  const el=$("exportStatus");el.textContent=msg||"";el.className="status"+(busy?" busy":"");
+}
+async function ensureDeckFonts(){
+  const names=new Set([state.headingFont,state.bodyFont]);
+  state.slides.forEach(s=>s.objects.forEach(o=>{if(o.kind==="text")names.add(objFont(o))}));
+  for(const n of names){try{await ensureFontFace(n)}catch(e){/* honest failure shown in font status; export proceeds with named font for PPTX */}}
+}
+async function buildPPTX(){
+  if(typeof PptxGenJS==="undefined")throw new Error("PPTX library (PptxGenJS) could not load — check your connection.");
+  await ensureDeckFonts();
+  const pptx=new PptxGenJS();
+  const {W,H}=dims();
+  if(state.fmt==="16:9"){pptx.defineLayout({name:"PM_WIDE",width:13.333,height:7.5});pptx.layout="PM_WIDE"}
+  else{pptx.defineLayout({name:"PM_CLASSIC",width:10,height:7.5});pptx.layout="PM_CLASSIC"}
+  pptx.title=state.meta.title;
+  pptx.author="Presentation Maker";
+  pptx.subject=state.meta.description;
+  const IN=1/144, PT=1/2;
+  const hex=c=>String(c).replace("#","");
+  for(const slide of state.slides){
+    const s=pptx.addSlide();
+    s.background={color:hex(state.theme.bg)};
+    for(const o of slide.objects){
+      if(o.hidden)continue;
+      const box={x:o.x*IN,y:o.y*IN,w:o.w*IN,h:o.h*IN,rotate:o.rot||0};
+      const transp=Math.round((1-(o.op==null?1:o.op))*100);
+      const fillOf=()=>{const f=resolveFill(o);return f==="none"?{type:"none"}:{color:hex(f),transparency:transp}};
+      if(o.kind==="rect"){
+        s.addShape(o.radius>=4?"roundRect":"rect",Object.assign({},box,{fill:fillOf(),line:o.stroke?{color:hex(o.stroke),width:Math.max(0.5,(o.strokeW||2)/8)}:{type:"none"},rectRadius:o.radius?o.radius*IN:0}));
+      }else if(o.kind==="circle"){
+        s.addShape("ellipse",Object.assign({},box,{fill:fillOf(),line:o.stroke?{color:hex(o.stroke),width:Math.max(0.5,(o.strokeW||2)/8)}:{type:"none"}}));
+      }else if(o.kind==="text"){
+        const lines=String(o.text).split("\n");
+        const runs=lines.map((ln,i)=>({text:ln,options:i<lines.length-1?{breakLine:true}:{}}));
+        s.addText(runs,Object.assign({},box,{fontFace:objFont(o),fontSize:Math.max(6,o.size*PT),bold:!!o.bold,
+          color:hex(resolveColor(o)),align:o.align||"left",valign:"top",margin:0,
+          lineSpacing:o.size*1.28*PT,charSpacing:o.ls?o.ls*PT:0}));
+      }else if(o.kind==="bars"){
+        const vals=o.data.values,labels=o.data.labels||[];
+        const max=Math.max.apply(null,vals.concat([100]));
+        const baseY=(o.y+o.h-46)*IN, plotH=(o.h-110)*IN;
+        const n=vals.length, slot=o.w/n, bw=slot*0.52;
+        s.addShape("line",{x:o.x*IN,y:baseY,w:o.w*IN,h:0,line:{color:hex(state.theme.muted),width:1.5}});
+        vals.forEach((v,i)=>{
+          const bh=plotH*v/max, bx=(o.x+slot*i+(slot-bw)/2)*IN, by=baseY-bh;
+          const role=i%2?"base":(o.fillRole||"accent");
+          s.addShape("roundRect",{x:bx,y:by,w:bw*IN,h:bh,fill:{color:hex(state.theme[role]||state.theme.accent),transparency:transp},line:{type:"none"},rectRadius:0.04});
+          s.addText(String(v),{x:bx-0.2,y:by-0.32,w:bw*IN+0.4,h:0.3,fontFace:state.bodyFont,fontSize:15,bold:true,color:hex(state.theme.ink),align:"center",margin:0});
+          if(labels[i])s.addText(labels[i],{x:bx-0.2,y:baseY+0.06,w:bw*IN+0.4,h:0.3,fontFace:state.bodyFont,fontSize:13,color:hex(state.theme.muted),align:"center",margin:0});
+        });
+      }else if(o.kind==="image"){
+        s.addShape("roundRect",Object.assign({},box,{fill:fillOf(),line:{color:hex(o.stroke||"#98a0ad"),width:1.5,dashType:"dash"},rectRadius:0.08}));
+        s.addText(o.text||"IMAGE",{x:o.x*IN,y:(o.y+o.h/2-20)*IN,w:o.w*IN,h:0.5,fontFace:state.bodyFont,fontSize:16,bold:true,color:hex(state.theme.muted),align:"center",charSpacing:3,margin:0});
+      }
+    }
+  }
+  return pptx;
+}
+async function exportPPTXBlob(){
+  const pptx=await buildPPTX();
+  return await pptx.write({outputType:"blob"});
+}
+async function exportPNGZipBlob(){
+  if(typeof JSZip==="undefined")throw new Error("ZIP library (JSZip) could not load — check your connection.");
+  await ensureDeckFonts();
+  const zip=new JSZip();
+  for(let i=0;i<state.slides.length;i++){
+    const c=await renderSlidePNG(state.slides[i],2);
+    const blob=await canvasToBlob(c,"image/png");
+    zip.file(state.fileName+"-slide-"+String(i+1).padStart(2,"0")+".png",blob);
+  }
+  zip.file("metadata.csv",csvText());
+  return await zip.generateAsync({type:"blob"});
+}
+async function exportPDFBlob(){
+  if(!window.jspdf||!window.jspdf.jsPDF)throw new Error("PDF library (jsPDF) could not load — check your connection.");
+  await ensureDeckFonts();
+  const {W,H}=dims();
+  const mmW=state.fmt==="16:9"?338.7:254, mmH=190.5;
+  const pdf=new window.jspdf.jsPDF({orientation:"landscape",unit:"mm",format:[mmW,mmH]});
+  for(let i=0;i<state.slides.length;i++){
+    if(i>0)pdf.addPage([mmW,mmH],"landscape");
+    const c=await renderSlidePNG(state.slides[i],1);
+    pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,mmW,mmH);
+  }
+  return pdf.output("blob");
+}
+async function doExport(){
+  const name=(state.fileName||"presentation").replace(/[^\w\- ]+/g,"").trim()||"presentation";
+  try{
+    if(state.fmtTab==="pptx"){
+      setStatus("Building your editable PPTX…",true);
+      const blob=await exportPPTXBlob();
+      downloadBlob(blob,name+".pptx");
+      setStatus("PPTX exported — "+state.slides.length+" slides, real editable text and shapes.");
+    }else if(state.fmtTab==="png"){
+      setStatus("Rendering slides at 2×…",true);
+      const blob=await exportPNGZipBlob();
+      downloadBlob(blob,name+"-slides.zip");
+      setStatus("PNG ZIP exported — every slide at 2×, plus metadata.csv.");
+    }else{
+      setStatus("Building the preview PDF…",true);
+      const blob=await exportPDFBlob();
+      downloadBlob(blob,name+".pdf");
+      setStatus("PDF exported — one page per slide, for preview and print.");
+    }
+  }catch(e){setStatus("Export failed: "+e.message,false)}
+}
+
+/* =====================================================================
+   Wiring
+   ===================================================================== */
+function showChips(el,parsed,unknown){
+  el.innerHTML="";
+  const labels=parsed.slice();
+  if(labels.length){const s=document.createElement("span");s.className="chip-label";s.textContent="Understood:";el.appendChild(s)}
+  labels.forEach(c=>{const s=document.createElement("span");s.className="chip";s.textContent=c;el.appendChild(s)});
+  (unknown||[]).forEach(u=>{const s=document.createElement("span");s.className="chip unknown";s.textContent="Not understood: "+u;el.appendChild(s)});
+  el.classList.toggle("show",labels.length>0||(unknown&&unknown.length>0));
+}
+function recomposeAll(){
+  const types=state.slides.map(s=>s.type);
+  oidc=0;
+  state.slides=types.map((t,i)=>composeSlide(t,i,{}));
+  state.cur=clamp(state.cur,0,state.slides.length-1);state.sel=null;
+  buildMetadata();pushHistory();renderAll();syncMetaUI();
+}
+$("promptGo").addEventListener("click",async()=>{
+  const p=parsePromptText($("promptText").value);
+  buildDeckFromParse(p);
+  showChips($("promptChips"),p.chips,p.unknown);
+  $("promptStatus").textContent="Deck built: "+state.slides.length+" slides, "+PURPOSE_LABEL[state.purpose]+", "+state.fmt+(p.unknown.length?". Some words could not be mapped — see “Not understood”.":".");
+  $("promptStatus").className="prompt-status ok";
+  syncThemeUI();syncMetaUI();renderAll();
+  await ensureDeckFonts();
+});
+$("refineGo").addEventListener("click",async()=>{
+  const before=snapshot();
+  const changes=parseRefine($("refineText").value);
+  if(!changes.length){
+    $("refineStatus").textContent="That refine could not be mapped to a change — nothing was altered. Try naming a colour, “bigger titles”, “darker”, “add a pricing slide”, or a font name.";
+    $("refineStatus").className="prompt-status err";
+    showChips($("refineChips"),[],[]);
+    return;
+  }
+  if(snapshot()!==before)pushHistory();
+  showChips($("refineChips"),changes,[]);
+  $("refineStatus").textContent="Refined: "+changes.join(" · ")+". Everything else is untouched.";
+  $("refineStatus").className="prompt-status ok";
+  syncThemeUI();renderAll();
+  await ensureDeckFonts();
+});
+/* examples */
+const EXAMPLES=[
+  "10 slide pitch deck for a coffee startup, navy blue and gold, corporate, title: \"BeanWorks\"",
+  "8 slide education deck about photography, teal and cream, minimal, with agenda, stats and testimonial",
+  "dark bold marketing deck, purple and coral, 6 slides with services, chart, pricing and contact",
+  "portfolio deck for a wedding photographer, elegant, ivory and bronze, 4:3"
+];
+const exRow=$("exRow");
+EXAMPLES.forEach(x=>{
+  const b=document.createElement("button");b.type="button";b.textContent=x.length>52?x.slice(0,52)+"…":x;b.title=x;
+  b.addEventListener("click",()=>{$("promptText").value=x;$("promptGo").click()});
+  exRow.appendChild(b);
+});
+/* deck controls */
+$("purposeSel").addEventListener("change",e=>{buildDeckFromParse({purpose:e.target.value});syncThemeUI();syncMetaUI();renderAll()});
+$("formatSel").addEventListener("change",e=>{state.fmt=e.target.value;recomposeAll()});
+$("styleSel").addEventListener("change",e=>{state.style=e.target.value;const f=STYLE_FONTS[state.style];state.headingFont=f.heading;state.bodyFont=f.body;syncThemeUI();recomposeAll()});
+$("darkChk").addEventListener("change",e=>{state.dark=e.target.checked;state.theme=deriveTheme(state.theme.base,state.theme.accent,state.dark);pushHistory();renderAll()});
+$("undoBtn").addEventListener("click",()=>{if(histIdx>0){histIdx--;restoreSnapshot(histStack[histIdx]);syncUndoBtns()}});
+$("redoBtn").addEventListener("click",()=>{if(histIdx<histStack.length-1){histIdx++;restoreSnapshot(histStack[histIdx]);syncUndoBtns()}});
+/* theme colours */
+function wireThemeColor(colId,hexId,role){
+  const apply=v=>{
+    if(!hexOk(v))return;
+    const hex=normHex(v);
+    if(role==="base")state.theme=deriveTheme(hex,state.theme.accent,state.dark);
+    else state.theme=deriveTheme(state.theme.base,hex,state.dark);
+    syncThemeUI();pushHistory();renderAll();
+  };
+  $(colId).addEventListener("input",e=>apply(e.target.value));
+  $(hexId).addEventListener("change",e=>apply(e.target.value));
+}
+wireThemeColor("baseCol","baseHex","base");
+wireThemeColor("accentCol","accentHex","accent");
+/* slides */
+$("addSlideBtn").addEventListener("click",()=>{
+  const t=$("addSlideType").value;
+  const s=composeSlide(t,state.cur+1,{});
+  state.slides.splice(state.cur+1,0,s);state.cur=state.cur+1;state.sel=null;
+  pushHistory();renderAll();
+});
+$("prevSlide").addEventListener("click",()=>{if(state.cur>0){state.cur--;state.sel=null;renderAll()}});
+$("nextSlide").addEventListener("click",()=>{if(state.cur<state.slides.length-1){state.cur++;state.sel=null;renderAll()}});
+/* add objects */
+function addObject(o){
+  const slide=curSlide();if(!slide)return;
+  slide.objects.push(o);state.sel=o.id;pushHistory();renderAll();
+}
+$("addTextBtn").addEventListener("click",()=>{
+  const {W}=dims();
+  addObject(T("Text","New text",W/2-400,440,800,54,{colorRole:"ink",bold:true,align:"center",font:state.headingFont,trole:"body"}));
+});
+$("addRectBtn").addEventListener("click",()=>{
+  const {W}=dims();
+  addObject(R("Shape",W/2-220,380,440,240,{fillRole:"accent",radius:18}));
+});
+$("addImageBtn").addEventListener("click",()=>{
+  const {W}=dims();
+  addObject(mkObj("image",{name:"Image",x:Math.round(W/2-330),y:280,w:660,h:480,text:"IMAGE",fillRole:"paper",stroke:"#98a0ad",strokeW:3}));
+});
+/* details */
+function selObj(){const s=curSlide();return s?findObj(s,state.sel):null}
+function detailMutate(fn,rerender){
+  const o=selObj();if(!o)return;fn(o);pushHistory();(rerender||renderAll)();
+}
+$("dText").addEventListener("input",e=>{
+  const o=selObj();if(!o)return;
+  o.text=e.target.value;
+  if(o.kind==="text")o.h=Math.round(String(o.text).split("\n").length*o.size*1.28);
+  renderStage();
+});
+$("dText").addEventListener("change",()=>{pushHistory();renderAll()});
+[["dX","x"],["dY","y"],["dW","w"],["dH","h"],["dRot","rot"]].forEach(([id,key])=>{
+  $(id).addEventListener("change",e=>detailMutate(o=>{o[key]=parseFloat(e.target.value)||0}));
+});
+$("dOp").addEventListener("change",e=>detailMutate(o=>{o.op=clamp((parseFloat(e.target.value)||0)/100,0,1)}));
+$("dSize").addEventListener("change",e=>detailMutate(o=>{
+  o.size=clamp(parseFloat(e.target.value)||40,8,400);
+  if(o.kind==="text")o.h=Math.round(String(o.text).split("\n").length*o.size*1.28);
+}));
+function applyDetailColor(v){
+  if(!hexOk(v))return;
+  const hex=normHex(v);
+  detailMutate(o=>{
+    if(o.kind==="text"){o.color=hex;o.colorRole=null}
+    else{o.fill=hex;o.fillRole=null}
+  });
+}
+$("dFill").addEventListener("input",e=>{const o=selObj();if(!o)return;if(o.kind==="text"){o.color=e.target.value;o.colorRole=null}else{o.fill=e.target.value;o.fillRole=null}$("dFillHex").value=e.target.value;renderStage()});
+$("dFill").addEventListener("change",()=>{pushHistory();renderAll()});
+$("dFillHex").addEventListener("change",e=>applyDetailColor(e.target.value));
+$("dBold").addEventListener("change",e=>detailMutate(o=>{o.bold=e.target.checked}));
+$("dDup").addEventListener("click",()=>{
+  const slide=curSlide(),o=selObj();if(!slide||!o)return;
+  const c=JSON.parse(JSON.stringify(o));c.id="o"+(++oidc);c.x+=24;c.y+=24;
+  slide.objects.splice(slide.objects.indexOf(o)+1,0,c);state.sel=c.id;pushHistory();renderAll();
+});
+$("dDel").addEventListener("click",()=>{
+  const slide=curSlide(),o=selObj();if(!slide||!o)return;
+  if(o.name==="Background"&&o.kind==="rect")return;
+  slide.objects.splice(slide.objects.indexOf(o),1);state.sel=null;pushHistory();renderAll();
+});
+/* font search widgets */
+function wireFontSearch(inputId,boxId,pick){
+  const input=$(inputId),box=$(boxId);
+  input.addEventListener("input",()=>{
+    const q=input.value.trim().toLowerCase();
+    if(q.length<2){box.hidden=true;box.innerHTML="";return}
+    const hits=GFONT_LIST.filter(f=>f.name.toLowerCase().includes(q)).slice(0,30);
+    box.innerHTML="";
+    hits.forEach(f=>{
+      const b=document.createElement("button");b.type="button";b.textContent=f.name;b.style.fontFamily="'"+f.name+"',sans-serif";
+      b.addEventListener("click",()=>{box.hidden=true;pick(f.name)});
+      box.appendChild(b);
+    });
+    box.hidden=hits.length===0;
+  });
+  input.addEventListener("change",()=>{
+    const name=input.value.trim();
+    const hit=GFONT_LIST.find(f=>f.name.toLowerCase()===name.toLowerCase());
+    if(hit)pick(hit.name);
+  });
+}
+async function pickThemeFont(which,name){
+  const old=which==="heading"?state.headingFont:state.bodyFont;
+  if(which==="heading")state.headingFont=name;else state.bodyFont=name;
+  state.slides.forEach(s=>s.objects.forEach(o=>{if(o.kind==="text"&&objFont(o)===old&&((which==="heading"&&(o.trole==="title"||o.trole==="kicker"))||(which==="body"&&o.trole!=="title"&&o.trole!=="kicker"))||o.font===old)o.font=name}));
+  /* simpler + exact: any object whose font was the old theme font follows */
+  $("fontStatus").textContent="Loading "+name+"…";
+  try{await ensureFontFace(name);$("fontStatus").textContent=name+" loaded and applied."}
+  catch(e){$("fontStatus").textContent=e.message}
+  syncThemeUI();pushHistory();renderAll();
+}
+wireFontSearch("headingFontSearch","headingFontResults",n=>pickThemeFont("heading",n));
+wireFontSearch("bodyFontSearch","bodyFontResults",n=>pickThemeFont("body",n));
+wireFontSearch("dFontSearch","dFontResults",n=>{
+  detailMutate(o=>{o.font=n});
+  ensureFontFace(n).then(()=>renderStage()).catch(e=>{$("fontStatus").textContent=e.message});
+});
+$("fontByNameGo").addEventListener("click",async()=>{
+  const name=$("fontByName").value.trim();if(!name)return;
+  $("fontStatus").textContent="Loading "+name+"…";
+  try{await ensureFontFace(name);await pickThemeFont("heading",name)}
+  catch(e){$("fontStatus").textContent=e.message}
+});
+$("fontUpload").addEventListener("change",async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  const name=f.name.replace(/\.(ttf|otf)$/i,"").replace(/[_-]+/g," ");
+  try{
+    const buf=await f.arrayBuffer();
+    const face=new FontFace(name,buf.slice(0));await face.load();document.fonts.add(face);
+    fontBufCache["upload|"+name]=buf;
+    fontFaceDone[slugOf(name)]=Promise.resolve();
+    await pickThemeFont("heading",name);
+    $("fontStatus").textContent="Uploaded font \u201C"+name+"\u201D is ready.";
+  }catch(err){$("fontStatus").textContent="That font file could not be loaded: "+err.message}
+});
+/* metadata */
+$("metaTitle").addEventListener("input",e=>{state.meta.title=e.target.value});
+$("metaDesc").addEventListener("input",e=>{state.meta.description=e.target.value});
+$("metaKw").addEventListener("input",e=>{
+  state.meta.keywords=e.target.value.split(",").map(s=>s.trim()).filter(Boolean);
+  $("kwCount").innerHTML="— <b>"+state.meta.keywords.length+"</b> / 45";
+});
+$("kwFix").addEventListener("click",()=>{
+  const keep=state.meta.keywords.slice();
+  const rebuilt=buildKeywords();
+  const out=[];
+  keep.forEach(w=>{if(out.length<45&&!out.includes(w))out.push(w)});
+  rebuilt.forEach(w=>{if(out.length<45&&!out.includes(w))out.push(w)});
+  let i=2;while(out.length<45)out.push("presentation template "+(i++));
+  state.meta.keywords=out.slice(0,45);
+  syncMetaUI();
+});
+$("fileName").addEventListener("input",e=>{state.fileName=e.target.value});
+/* export controls */
+function setFmtTab(t){
+  state.fmtTab=t;
+  $("fmtPptx").setAttribute("aria-pressed",t==="pptx"?"true":"false");
+  $("fmtPng").setAttribute("aria-pressed",t==="png"?"true":"false");
+  $("fmtPdf").setAttribute("aria-pressed",t==="pdf"?"true":"false");
+  $("exportMain").textContent=t==="pptx"?"Export PPTX":t==="png"?"Export PNG ZIP":"Export PDF";
+}
+$("fmtPptx").addEventListener("click",()=>setFmtTab("pptx"));
+$("fmtPng").addEventListener("click",()=>setFmtTab("png"));
+$("fmtPdf").addEventListener("click",()=>setFmtTab("pdf"));
+$("exportMain").addEventListener("click",doExport);
+$("topExport").addEventListener("click",doExport);
+$("dlCsv").addEventListener("click",()=>downloadText(csvText(),(state.fileName||"presentation")+"-metadata.csv","text/csv;charset=utf-8"));
+$("dlPng1").addEventListener("click",async()=>{
+  try{
+    await ensureDeckFonts();
+    const c=await renderSlidePNG(curSlide(),2);
+    const blob=await canvasToBlob(c,"image/png");
+    downloadBlob(blob,(state.fileName||"presentation")+"-slide-"+(state.cur+1)+".png");
+    setStatus("Slide "+(state.cur+1)+" PNG exported at 2×.");
+  }catch(e){setStatus("PNG failed: "+e.message)}
+});
+
+/* =====================================================================
+   Init
+   ===================================================================== */
+(async function init(){
+  const p=parsePromptText($("promptText").value);
+  buildDeckFromParse(p);
+  showChips($("promptChips"),p.chips,p.unknown);
+  syncThemeUI();syncMetaUI();renderAll();syncUndoBtns();
+  try{await ensureDeckFonts();renderStage()}catch(e){$("fontStatus").textContent=e.message}
+})();
+
+/* Harness / integration API */
+window.__pm={state,parsePromptText,buildDeckFromParse,parseRefine,composeSlide,slideSVG,renderSlidePNG,
+  exportPPTXBlob,exportPNGZipBlob,exportPDFBlob,buildMetadata,csvText,dims,deriveTheme,
+  snapshot,pushHistory,renderAll,syncMetaUI,ensureFontFace,findObj};
+</script>
+</body>
+</html>
